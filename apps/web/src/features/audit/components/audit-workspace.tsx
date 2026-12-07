@@ -31,6 +31,7 @@ import {
   Clock,
   FileSearch,
   FileText,
+  FileUp,
   FlaskConical,
   Layers,
   Menu,
@@ -46,6 +47,7 @@ import {
 
 import { AppSidebar } from "./app-sidebar";
 import { RenalStageWorkspace } from "./renal-stage-workspace";
+import { DocumentUploadWorkspace } from "../../documents/components/document-upload-workspace";
 import { sampleClinicalNote, samplePolicyRubric } from "../fixtures";
 import { useAuditStream } from "../use-audit-stream";
 
@@ -172,7 +174,7 @@ function ReportView({ report }: { report: ClinicalGapReport }) {
 export function AuditWorkspace() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [activeStage, setActiveStage] = useState<"stage-1" | "stage-2">("stage-1");
+  const [activeStage, setActiveStage] = useState<"stage-1" | "stage-2" | "documents">("stage-1");
   const [clinicalNote, setClinicalNote] = useState(sampleClinicalNote);
   const [policyRubric, setPolicyRubric] = useState(samplePolicyRubric);
   const [rubricId, setRubricId] = useState("MRI_PA_001");
@@ -216,7 +218,13 @@ export function AuditWorkspace() {
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         activeStage={activeStage}
         onSelectStage={(stage) =>
-          setActiveStage(stage === "stage-2" ? "stage-2" : "stage-1")
+          setActiveStage(
+            stage === "stage-2"
+              ? "stage-2"
+              : stage === "documents"
+                ? "documents"
+                : "stage-1",
+          )
         }
       />
 
@@ -244,6 +252,11 @@ export function AuditWorkspace() {
                       <FlaskConical className="h-3.5 w-3.5" />
                       Stage 2: Renal Safety Auditor
                     </>
+                  ) : activeStage === "documents" ? (
+                    <>
+                      <FileUp className="h-3.5 w-3.5" />
+                      Document Upload (Supabase S3)
+                    </>
                   ) : (
                     <>
                       <FileSearch className="h-3.5 w-3.5" />
@@ -265,6 +278,8 @@ export function AuditWorkspace() {
         <main className="mx-auto max-w-[1500px] w-full px-4 py-6 sm:px-8 flex-1">
           {activeStage === "stage-2" ? (
             <RenalStageWorkspace />
+          ) : activeStage === "documents" ? (
+            <DocumentUploadWorkspace />
           ) : (
           <div className="grid gap-6 xl:grid-cols-[minmax(0,0.92fr)_minmax(520px,1.08fr)]">
             <Card className="border-border shadow-xs">

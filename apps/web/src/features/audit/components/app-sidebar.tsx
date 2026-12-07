@@ -5,6 +5,7 @@ import {
   Activity,
   ExternalLink,
   FileSearch,
+  FileUp,
   FlaskConical,
   PanelLeftClose,
   PanelLeftOpen,
@@ -167,6 +168,37 @@ export function AppSidebar({
                 </div>
                 <span className={`flex-1 min-w-0 font-semibold text-sm leading-tight truncate ${isCollapsed ? "lg:hidden" : ""}`}>
                   Renal Safety Auditor
+                </span>
+              </button>
+
+              {/* Document Upload (PDF -> Supabase S3) */}
+              <button
+                type="button"
+                title="Document Upload"
+                aria-label="Document Upload"
+                onClick={() => {
+                  onSelectStage?.("documents");
+                  onClose();
+                }}
+                className={`w-full flex items-center gap-3 rounded-xl p-2.5 text-left transition-all ${
+                  isCollapsed ? "lg:justify-center lg:p-2" : ""
+                } ${
+                  activeStage === "documents"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "hover:bg-muted text-foreground"
+                }`}
+              >
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    activeStage === "documents"
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-muted text-primary"
+                  }`}
+                >
+                  <FileUp className="h-4 w-4" />
+                </div>
+                <span className={`flex-1 min-w-0 font-semibold text-sm leading-tight truncate ${isCollapsed ? "lg:hidden" : ""}`}>
+                  Document Upload
                 </span>
               </button>
 

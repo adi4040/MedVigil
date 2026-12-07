@@ -44,4 +44,25 @@ describe("AuditWorkspace", () => {
     fireEvent.click(expandBtn);
     expect(sidebar.className).toContain("lg:w-72");
   });
+
+  it("switches to Document Upload from the sidebar and validates PDF selection", () => {
+    render(<AuditWorkspace />);
+
+    const docsButton = screen.getByRole("button", { name: /document upload/i });
+    fireEvent.click(docsButton);
+
+    expect(screen.getByRole("heading", { name: /upload clinical pdf/i })).toBeInTheDocument();
+    const submitBtn = screen.getByRole("button", { name: /upload pdf to supabase s3/i });
+    expect(submitBtn).toBeDisabled();
+
+    const fileInput = screen.getByLabelText(/pdf document/i) as HTMLInputElement;
+    const txtFile = new File(["hello"], "notes.txt", { type: "text/plain" });
+    fireEvent.change(fileInput, { target: { files: [txtFile] } });
+    expect(screen.getByText(/only \.pdf files are supported/i)).toBeInTheDocument();
+    expect(submitBtn).toBeDisabled();
+
+    const pdfFile = new File(["%PDF-1.4"], "discharge.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [pdfFile] } });
+    expect(submitBtn).toBeEnabled();
+  });
 });

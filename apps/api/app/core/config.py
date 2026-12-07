@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = "medv_db"
     DATABASE_URL: Optional[str] = None
 
+    # Supabase S3 Storage Configuration
+    SUPABASE_S3_ENDPOINT_URL: Optional[str] = None
+    SUPABASE_S3_REGION: str = "us-east-1"
+    SUPABASE_S3_ACCESS_KEY_ID: Optional[str] = None
+    SUPABASE_S3_SECRET_ACCESS_KEY: Optional[str] = None
+    SUPABASE_S3_BUCKET: str = "medv-documents"
+    PDF_MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MB
+
     model_config = SettingsConfigDict(
         env_file=(REPOSITORY_ROOT / ".env", API_DIR / ".env"),
         env_file_encoding="utf-8",
