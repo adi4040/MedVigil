@@ -1,0 +1,374 @@
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db.base import Base
+from app.models.document import DocumentChunk, UploadedDocument
+from app.services.ingestion.chunker import DoclingHybridChunker, extract_chunk_record
+from app.services.ingestion.pipeline import ingest_document_sync
+from app.services.storage import SupabaseS3StorageClient
+
+
+@pytest.fixture
+def sync_session():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(bind=engine, class_=Session, expire_on_commit=False)
+    with SessionLocal() as session:
+        yield session
+    engine.dispose()
+
+
+def test_extract_chunk_record_and_hybrid_chunker_wrapper():
+    fake_chunk = SimpleNamespace(
+        text="Raw chunk",
+        meta=SimpleNamespace(
+            headings=["Medications", "Discharge Plan"],
+            doc_items=[
+                SimpleNamespace(
+                    label="text",
+                    prov=[SimpleNamespace(page_no=2)],
+                )
+            ],
+        ),
+    )
+
+    class _FakeHybridChunker:
+        tokenizer = None
+
+        def chunk(self, dl_doc):
+            return [fake_chunk]
+
+        def contextualize(self, chunk):
+            return "Medications > Discharge Plan\nGabapentin 300 mg PO TID."
+
+    wrapper = DoclingHybridChunker(chunker=_FakeHybridChunker())
+    chunks = wrapper.chunk(dl_doc=object())
+
+    assert len(chunks) == 1
+    c = chunks[0]
+    assert c.chunk_index == 0
+    assert c.page_number == 2
+    assert c.section_heading == "Medications > Discharge Plan"
+    assert c.content == "Medications > Discharge Plan\nGabapentin 300 mg PO TID."
+    assert c.token_count == 9
+    assert c.metadata_json == {
+        "headings": ["Medications", "Discharge Plan"],
+        "page_numbers": [2],
+        "labels": ["text"],
+    }
+
+
+def test_ingest_document_sync_parses_chunks_and_deduplicates(sync_session):
+    doc1 = UploadedDocument(
+        patient_id="patient-001",
+        original_filename="note.pdf",
+        content_type="application/pdf",
+        size_bytes=512,
+        sha256="abc123",
+        storage_bucket="medv-test",
+        object_key="patients/patient-001/2026/12/1_note.pdf",
+        ingestion_status="queued",
+    )
+    sync_session.add(doc1)
+    sync_session.commit()
+
+    def _fake_download(bucket, key, dest_path):
+        with open(dest_path, "wb") as f:
+            f.write(b"%PDF-1.4\n%%EOF")
+
+    mock_s3 = MagicMock()
+    mock_s3.download_file.side_effect = _fake_download
+    storage = SupabaseS3StorageClient(bucket="medv-test", s3_client=mock_s3)
+
+    fake_parser = MagicMock()
+    fake_parser.parse.return_value = (object(), 3)
+
+    fake_chunker = MagicMock()
+    fake_chunker.chunk.return_value = [
+        extract_chunk_record(
+            chunk=SimpleNamespace(meta=SimpleNamespace(headings=["History"], doc_items=[])),
+            chunk_index=0,
+            contextualized_text="Patient has Stage 3 CKD.",
+        ),
+        extract_chunk_record(
+            chunk=SimpleNamespace(meta=SimpleNamespace(headings=["Labs"], doc_items=[])),
+            chunk_index=1,
+            contextualized_text="SCr 1.9 mg/dL.",
+        ),
+    ]
+
+    progress_events = []
+    summary1 = ingest_document_sync(
+        document_id=doc1.id,
+        session=sync_session,
+        storage=storage,
+        parser=fake_parser,
+        chunker=fake_chunker,
+        on_progress=lambda stage, pct: progress_events.append((stage, pct)),
+    )
+    assert progress_events == [
+        ("downloading", 25),
+        ("parsing", 50),
+        ("chunking", 80),
+        ("storing", 92),
+        ("ready", 100),
+    ]
+    assert summary1["ingestion_status"] == "ready"
+    assert summary1["page_count"] == 3
+    assert summary1["chunk_count"] == 2
+    assert summary1["deduplicated"] is False
+
+    stored_chunks = sync_session.execute(
+        select(DocumentChunk).where(DocumentChunk.document_id == doc1.id)
+    ).scalars().all()
+    assert len(stored_chunks) == 2
+    assert stored_chunks[0].patient_id == "patient-001"
+    assert stored_chunks[0].section_heading == "History"
+
+    # Second upload with identical SHA-256 should deduplicate without calling S3/Docling
+    doc2 = UploadedDocument(
+        patient_id="patient-002",
+        original_filename="copy.pdf",
+        content_type="application/pdf",
+        size_bytes=512,
+        sha256="abc123",
+        storage_bucket="medv-test",
+        object_key="patients/patient-002/2026/12/2_copy.pdf",
+        ingestion_status="queued",
+    )
+    sync_session.add(doc2)
+    sync_session.commit()
+
+    summary2 = ingest_document_sync(
+        document_id=doc2.id,
+        session=sync_session,
+        storage=storage,
+        parser=fake_parser,
+        chunker=fake_chunker,
+    )
+    assert summary2["deduplicated"] is True
+    assert summary2["chunk_count"] == 2
+    assert fake_parser.parse.call_count == 1  # Not re-parsed!
+
+
+def test_ingest_document_sync_marks_failed_on_parser_error(sync_session):
+    doc = UploadedDocument(
+        patient_id="patient-001",
+        original_filename="bad.pdf",
+        content_type="application/pdf",
+        size_bytes=128,
+        sha256="badhash",
+        storage_bucket="medv-test",
+        object_key="uploads/2026/12/bad.pdf",
+        ingestion_status="queued",
+    )
+    sync_session.add(doc)
+    sync_session.commit()
+
+    def _fake_download(bucket, key, dest_path):
+        with open(dest_path, "wb") as f:
+            f.write(b"%PDF-1.4\n%%EOF")
+
+    mock_s3 = MagicMock()
+    mock_s3.download_file.side_effect = _fake_download
+    storage = SupabaseS3StorageClient(bucket="medv-test", s3_client=mock_s3)
+
+    failing_parser = MagicMock()
+    failing_parser.parse.side_effect = RuntimeError("internal secret path failure")
+
+    with pytest.raises(RuntimeError):
+        ingest_document_sync(
+            document_id=doc.id,
+            session=sync_session,
+            storage=storage,
+            parser=failing_parser,
+        )
+
+    refreshed = sync_session.get(UploadedDocument, doc.id)
+    assert refreshed is not None
+    assert refreshed.ingestion_status == "failed"
+    assert refreshed.error_message == "Document parsing failed during background ingestion."
+
+
+def test_supabase_sync_and_async_database_url_formatting():
+    from app.core.config import Settings
+
+    s = Settings(DATABASE_URL="postgresql://user:pass@db.example.supabase.co:5432/postgres")
+    assert s.get_async_database_url() == "postgresql+asyncpg://user:pass@db.example.supabase.co:5432/postgres"
+    assert s.get_sync_database_url() == "postgresql://user:pass@db.example.supabase.co:5432/postgres"
+
+
+def test_celery_task_runs_in_eager_mode(sync_session):
+    from unittest.mock import patch
+    from app.workers.tasks import ingest_uploaded_pdf
+
+    doc = UploadedDocument(
+        patient_id="patient-001",
+        original_filename="eager.pdf",
+        content_type="application/pdf",
+        size_bytes=64,
+        sha256="eagerhash",
+        storage_bucket="medv-test",
+        object_key="patients/patient-001/2026/12/eager.pdf",
+        ingestion_status="queued",
+    )
+    sync_session.add(doc)
+    sync_session.commit()
+
+    def _fake_download(bucket, key, dest_path):
+        with open(dest_path, "wb") as f:
+            f.write(b"%PDF-1.4\n%%EOF")
+
+    mock_s3 = MagicMock()
+    mock_s3.download_file.side_effect = _fake_download
+    storage = SupabaseS3StorageClient(bucket="medv-test", s3_client=mock_s3)
+
+    class _SessionCtx:
+        def __enter__(self):
+            return sync_session
+
+        def __exit__(self, *args):
+            return False
+
+    with (
+        patch("app.workers.tasks.get_sync_session_factory", return_value=lambda: _SessionCtx()),
+        patch("app.workers.tasks.get_supabase_s3_client", return_value=storage),
+        patch("app.services.ingestion.pipeline.DoclingPdfParser.parse", return_value=(object(), 1)),
+        patch(
+            "app.services.ingestion.pipeline.DoclingHybridChunker.chunk",
+            return_value=[
+                extract_chunk_record(
+                    chunk=SimpleNamespace(meta=SimpleNamespace(headings=["Plan"], doc_items=[])),
+                    chunk_index=0,
+                    contextualized_text="Continue current regimen.",
+                )
+            ],
+        ),
+    ):
+        res = ingest_uploaded_pdf.apply(args=[doc.id], throw=True)
+        out = res.get()
+
+    assert out["ingestion_status"] == "ready"
+    assert out["chunk_count"] == 1
+    assert sync_session.get(UploadedDocument, doc.id).ingestion_status == "ready"
+
+
+def test_chunker_forwards_max_tokens_to_huggingface_tokenizer():
+    from unittest.mock import patch
+
+    fake_tok = object()
+    fake_hybrid = object()
+
+    with (
+        patch(
+            "docling_core.transforms.chunker.tokenizer.huggingface.HuggingFaceTokenizer.from_pretrained",
+            return_value=fake_tok,
+        ) as mock_from_pretrained,
+        patch("docling.chunking.HybridChunker", return_value=fake_hybrid) as mock_hybrid_cls,
+    ):
+        wrapper = DoclingHybridChunker()
+        chunker = wrapper._get_chunker()
+
+    assert chunker is fake_hybrid
+    mock_from_pretrained.assert_called_once_with(
+        model_name="sentence-transformers/all-MiniLM-L6-v2",
+        max_tokens=512,
+    )
+    mock_hybrid_cls.assert_called_once_with(
+        tokenizer=fake_tok,
+        merge_peers=True,
+    )
+
+
+def test_worker_marks_failed_on_storage_configuration_error(sync_session):
+    from unittest.mock import patch
+    from app.services.storage import StorageConfigurationError
+    from app.workers.tasks import ingest_uploaded_pdf
+
+    doc = UploadedDocument(
+        patient_id="patient-001",
+        original_filename="setup-fail.pdf",
+        content_type="application/pdf",
+        size_bytes=64,
+        sha256="setupfailhash",
+        storage_bucket="medv-test",
+        object_key="uploads/2026/12/setup-fail.pdf",
+        ingestion_status="queued",
+    )
+    sync_session.add(doc)
+    sync_session.commit()
+
+    class _SessionCtx:
+        def __enter__(self):
+            return sync_session
+
+        def __exit__(self, *args):
+            return False
+
+    with (
+        patch("app.workers.tasks.get_sync_session_factory", return_value=lambda: _SessionCtx()),
+        patch(
+            "app.workers.tasks.get_supabase_s3_client",
+            side_effect=StorageConfigurationError("Missing S3 credentials"),
+        ),
+    ):
+        with pytest.raises(StorageConfigurationError):
+            ingest_uploaded_pdf.apply(args=[doc.id], throw=True)
+
+    refreshed = sync_session.get(UploadedDocument, doc.id)
+    assert refreshed is not None
+    assert refreshed.ingestion_status == "failed"
+    assert refreshed.error_message == "Worker storage configuration error."
+
+
+def test_worker_marks_failed_after_exhausted_retries(sync_session):
+    from unittest.mock import patch
+    from app.workers.tasks import ingest_uploaded_pdf
+
+    doc = UploadedDocument(
+        patient_id="patient-001",
+        original_filename="exhausted.pdf",
+        content_type="application/pdf",
+        size_bytes=64,
+        sha256="exhaustedhash",
+        storage_bucket="medv-test",
+        object_key="uploads/2026/12/exhausted.pdf",
+        ingestion_status="queued",
+    )
+    sync_session.add(doc)
+    sync_session.commit()
+
+    class _SessionCtx:
+        def __enter__(self):
+            return sync_session
+
+        def __exit__(self, *args):
+            return False
+
+    mock_storage = MagicMock()
+
+    with (
+        patch("app.workers.tasks.get_sync_session_factory", return_value=lambda: _SessionCtx()),
+        patch("app.workers.tasks.get_supabase_s3_client", return_value=mock_storage),
+        patch(
+            "app.workers.tasks.ingest_document_sync",
+            side_effect=RuntimeError("Persistent parse error"),
+        ),
+        patch.object(ingest_uploaded_pdf, "max_retries", 0),
+    ):
+        with pytest.raises(RuntimeError, match="Persistent parse error"):
+            ingest_uploaded_pdf.apply(args=[doc.id], throw=True)
+
+    refreshed = sync_session.get(UploadedDocument, doc.id)
+    assert refreshed is not None
+    assert refreshed.ingestion_status == "failed"
+    assert refreshed.error_message == "Document parsing failed after maximum background retries."

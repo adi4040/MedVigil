@@ -151,12 +151,16 @@ DATABASE_URL=postgresql://medv_user:medv_password@localhost:5432/medv_db
 
 Use `LLM_PROVIDER=mock` for Stage 1 development without provider cost. Stage 2 currently requires Gemini and populated PostgreSQL data.
 
-### 3. Start PostgreSQL and migrate
+### 3. Prerequisites: Start Redis and apply database migrations
+
+PDF background parsing requires **Redis** (Celery broker) and all **Supabase PostgreSQL** migrations (`001`–`006`, including `uploaded_documents` and `document_chunks`):
 
 ```powershell
 pnpm db:up
 pnpm db:migrate
 ```
+
+*(Ensure `DATABASE_URL` in `.env` points to your PostgreSQL instance and `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` point to Redis, defaulting to `redis://localhost:6379/0`.)*
 
 Stage 2 additionally requires synthetic patients, renal labs, medications, and renal dosing guidelines. The current Synthea script contains a local hard-coded CSV path that must be updated before running:
 
@@ -166,11 +170,13 @@ pnpm seed:synthea
 
 The Synthea script loads patients and labs only. Medication and renal-guideline reference data must be seeded separately from a reviewed source.
 
-### 4. Start the application
+### 4. Start the application (Web, API, and Celery Worker)
 
 ```powershell
 pnpm dev
 ```
+
+`pnpm dev` starts the Next.js frontend, FastAPI backend, and Celery PDF ingestion worker (`@medv/api#worker`) together via Turborepo. (You can also run the worker standalone with `pnpm dev:worker`.)
 
 | Interface | URL |
 | --- | --- |

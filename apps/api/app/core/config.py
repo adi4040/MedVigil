@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     SUPABASE_S3_BUCKET: str = "medv-documents"
     PDF_MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MB
 
+    # Celery / Redis Task Queue & Docling Ingestion Configuration
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
+    CHUNK_MAX_TOKENS: int = 512
+    DOCLING_TOKENIZER_MODEL: Optional[str] = None
+
     model_config = SettingsConfigDict(
         env_file=(REPOSITORY_ROOT / ".env", API_DIR / ".env"),
         env_file_encoding="utf-8",
@@ -60,9 +66,14 @@ class Settings(BaseSettings):
     def get_async_database_url(self) -> str:
         """Returns PostgreSQL URL formatted for asyncpg async engine."""
         if self.DATABASE_URL:
-            if self.DATABASE_URL.startswith("postgresql://"):
-                return self.DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
-            return self.DATABASE_URL
+            url = self.DATABASE_URL.strip()
+            if url.startswith("postgres://"):
+                return url.replace("postgres://", "postgresql+asyncpg://", 1)
+            if url.startswith("postgresql+psycopg://"):
+                return url.replace("postgresql+psycopg://", "postgresql+asyncpg://", 1)
+            if url.startswith("postgresql://"):
+                return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+            return url
         return (
             f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
             f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"

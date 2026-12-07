@@ -185,6 +185,14 @@ class SupabaseS3StorageClient:
             ExpiresIn=expires_in,
         )
 
+    def download_to_file_sync(self, object_key: str, destination_path: str) -> None:
+        """Synchronously download an S3 object to a local file path (for Celery workers)."""
+        self._s3.download_file(self.bucket, object_key, destination_path)
+
+    async def download_to_file(self, object_key: str, destination_path: str) -> None:
+        """Asynchronously download an S3 object to a local file path."""
+        await asyncio.to_thread(self.download_to_file_sync, object_key, destination_path)
+
 
 def get_supabase_s3_client() -> SupabaseS3StorageClient:
     """FastAPI dependency returning a configured Supabase S3 storage client."""

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import {
   Alert,
@@ -15,6 +15,7 @@ import {
   CardTitle,
   Input,
   Label,
+  Progress,
 } from "@medv/ui";
 import {
   AlertCircle,
@@ -35,7 +36,59 @@ interface PdfUploadResponse {
   sha256: string;
   bucket: string;
   object_key: string;
+  celery_task_id: string | null;
+  ingestion_status: string;
   uploaded_at: string;
+}
+
+interface DocumentStatusResponse {
+  document_id: string;
+  ingestion_status: string;
+  ingestion_stage: string | null;
+  progress_pct: number;
+  celery_task_id: string | null;
+  page_count: number | null;
+  chunk_count: number | null;
+  error_message: string | null;
+}
+
+function getStageLabel(stage: string | null, status: string | null): string {
+  switch (stage ?? status) {
+    case "pending":
+      return "Waiting to queue task...";
+    case "queued":
+      return "Queued in Redis for Celery worker...";
+    case "downloading":
+      return "Downloading PDF from Supabase S3...";
+    case "parsing":
+      return "Parsing PDF layout & tables with Docling...";
+    case "chunking":
+      return "Splitting document with HybridChunker...";
+    case "storing":
+      return "Storing chunks in Supabase PostgreSQL...";
+    case "ready":
+      return "Parsing & hybrid chunking complete";
+    case "failed":
+      return "Background ingestion failed";
+    default:
+      return "Processing document...";
+  }
+}
+
+function getDefaultProgress(status: string | null): number {
+  switch (status) {
+    case "pending":
+      return 5;
+    case "queued":
+      return 10;
+    case "processing":
+      return 45;
+    case "ready":
+      return 100;
+    case "failed":
+    default:
+      return 0;
+  }
 }
 
 interface PresignedUrlResponse {
@@ -46,6 +99,8 @@ interface PresignedUrlResponse {
 }
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const POLL_INTERVAL_MS = 2000;
+const POLL_TIMEOUT_MS = 60_000;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -61,7 +116,108 @@ export function DocumentUploadWorkspace() {
   const [loadingUrl, setLoadingUrl] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadedDoc, setUploadedDoc] = useState<PdfUploadResponse | null>(null);
+  const [docStatus, setDocStatus] = useState<DocumentStatusResponse | null>(null);
+  const [pollingTimedOut, setPollingTimedOut] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+  const pollStartedAtRef = useRef<number>(0);
+
+  const activeIngestionStatus = docStatus?.ingestion_status ?? uploadedDoc?.ingestion_status ?? null;
+  const activeStage = docStatus?.ingestion_stage ?? activeIngestionStatus;
+  const activeProgressPct =
+    docStatus?.progress_pct ?? getDefaultProgress(activeIngestionStatus);
+  const isWaitingStatus =
+    activeIngestionStatus === "pending" ||
+    activeIngestionStatus === "queued" ||
+    activeIngestionStatus === "processing";
+  const shouldPollIngestion =
+    uploadedDoc !== null &&
+    (activeIngestionStatus === "queued" || activeIngestionStatus === "processing") &&
+    !pollingTimedOut;
+
+  useEffect(() => {
+    if (!uploadedDoc || !isWaitingStatus) return;
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [uploadedDoc, isWaitingStatus]);
+
+  const fetchDocumentStatus = useCallback(async (documentId: string, signal?: AbortSignal) => {
+    if (inFlightRef.current) return null;
+    inFlightRef.current = true;
+    try {
+      const res = await fetch(`/api/v1/documents/${documentId}`, { signal });
+      if (!res.ok) return null;
+      return (await res.json()) as DocumentStatusResponse;
+    } catch {
+      return null;
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!shouldPollIngestion || !uploadedDoc) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+    const controller = new AbortController();
+
+    async function scheduleNext() {
+      if (cancelled || !uploadedDoc) return;
+      if (Date.now() - pollStartedAtRef.current >= POLL_TIMEOUT_MS) {
+        setPollingTimedOut(true);
+        return;
+      }
+
+      const latest = await fetchDocumentStatus(uploadedDoc.document_id, controller.signal);
+      if (cancelled) return;
+      if (latest) {
+        setDocStatus(latest);
+        if (latest.ingestion_status === "ready" || latest.ingestion_status === "failed") {
+          setPollingTimedOut(false);
+          return;
+        }
+      }
+
+      if (Date.now() - pollStartedAtRef.current >= POLL_TIMEOUT_MS) {
+        setPollingTimedOut(true);
+        return;
+      }
+
+      timerId = window.setTimeout(() => {
+        void scheduleNext();
+      }, POLL_INTERVAL_MS);
+    }
+
+    timerId = window.setTimeout(() => {
+      void scheduleNext();
+    }, POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [fetchDocumentStatus, shouldPollIngestion, uploadedDoc]);
+
+  async function handleManualStatusCheck() {
+    if (!uploadedDoc || checkingStatus) return;
+    setCheckingStatus(true);
+    pollStartedAtRef.current = Date.now();
+    const latest = await fetchDocumentStatus(uploadedDoc.document_id);
+    if (latest) {
+      setDocStatus(latest);
+      if (latest.ingestion_status === "ready" || latest.ingestion_status === "failed") {
+        setPollingTimedOut(false);
+      } else {
+        setPollingTimedOut(false);
+      }
+    }
+    setCheckingStatus(false);
+  }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
@@ -97,6 +253,10 @@ export function DocumentUploadWorkspace() {
     setError(null);
     setUploading(true);
     setUploadedDoc(null);
+    setDocStatus(null);
+    setPollingTimedOut(false);
+    setElapsedSeconds(0);
+    pollStartedAtRef.current = Date.now();
     setDownloadUrl(null);
 
     try {
@@ -149,6 +309,9 @@ export function DocumentUploadWorkspace() {
     setPatientId("");
     setError(null);
     setUploadedDoc(null);
+    setDocStatus(null);
+    setPollingTimedOut(false);
+    setElapsedSeconds(0);
     setDownloadUrl(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -338,6 +501,59 @@ export function DocumentUploadWorkspace() {
                   SHA-256 Checksum
                 </p>
                 <p className="text-xs font-mono text-foreground break-all">{uploadedDoc.sha256}</p>
+              </div>
+
+              <div className="rounded-lg border bg-muted/20 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Docling Chunking Pipeline
+                  </p>
+                  <Badge variant="outline" className="text-[10px] uppercase font-mono">
+                    {activeIngestionStatus ?? "pending"} ({activeProgressPct}%)
+                  </Badge>
+                </div>
+                <div className="space-y-1.5">
+                  <Progress
+                    value={activeProgressPct}
+                    aria-label="Docling ingestion progress"
+                    className="h-2"
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>{getStageLabel(activeStage, activeIngestionStatus)}</span>
+                    {isWaitingStatus && (
+                      <span className="font-mono">{elapsedSeconds}s elapsed</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-4 text-xs text-muted-foreground font-mono">
+                  <span>Pages: {docStatus?.page_count ?? "--"}</span>
+                  <span>Chunks: {docStatus?.chunk_count ?? "--"}</span>
+                  {(docStatus?.celery_task_id ?? uploadedDoc.celery_task_id) && (
+                    <span className="truncate">
+                      Task: {docStatus?.celery_task_id ?? uploadedDoc.celery_task_id}
+                    </span>
+                  )}
+                </div>
+                {docStatus?.error_message && (
+                  <p className="text-xs text-destructive">{docStatus.error_message}</p>
+                )}
+                {pollingTimedOut && isWaitingStatus && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900">
+                    <span>
+                      Still waiting — background parsing is taking longer than expected.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={checkingStatus}
+                      onClick={handleManualStatusCheck}
+                    >
+                      {checkingStatus ? "Checking..." : "Check status"}
+                    </Button>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">

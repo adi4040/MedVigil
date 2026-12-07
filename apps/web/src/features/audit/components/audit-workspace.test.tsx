@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuditWorkspace } from "./audit-workspace";
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   cleanup();
 });
 
@@ -64,5 +66,102 @@ describe("AuditWorkspace", () => {
     const pdfFile = new File(["%PDF-1.4"], "discharge.pdf", { type: "application/pdf" });
     fireEvent.change(fileInput, { target: { files: [pdfFile] } });
     expect(submitBtn).toBeEnabled();
+  });
+
+  it("bounds document status polling and shows Check status after timeout", async () => {
+    vi.useFakeTimers();
+    let returnReady = false;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/upload")) {
+        return new Response(
+          JSON.stringify({
+            document_id: "doc-123",
+            patient_id: null,
+            filename: "discharge.pdf",
+            content_type: "application/pdf",
+            size_bytes: 120,
+            sha256: "abc",
+            bucket: "medv-test",
+            object_key: "uploads/doc-123.pdf",
+            celery_task_id: "task-123",
+            ingestion_status: "queued",
+            uploaded_at: "2026-12-07T12:00:00Z",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (!returnReady) {
+        return new Response(
+          JSON.stringify({
+            document_id: "doc-123",
+            ingestion_status: "processing",
+            ingestion_stage: "parsing",
+            progress_pct: 50,
+            celery_task_id: "task-123",
+            page_count: null,
+            chunk_count: null,
+            error_message: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          document_id: "doc-123",
+          ingestion_status: "ready",
+          ingestion_stage: "ready",
+          progress_pct: 100,
+          celery_task_id: "task-123",
+          page_count: 2,
+          chunk_count: 5,
+          error_message: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AuditWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: /document upload/i }));
+
+    const fileInput = screen.getByLabelText(/pdf document/i) as HTMLInputElement;
+    const pdfFile = new File(["%PDF-1.4"], "discharge.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [pdfFile] } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /upload pdf to supabase s3/i }));
+    });
+
+    expect(screen.getByTestId("pdf-upload-receipt")).toBeInTheDocument();
+
+    // Advance past the 60s polling deadline
+    for (let i = 0; i < 31; i += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+
+    expect(screen.getByRole("progressbar", { name: /docling ingestion progress/i })).toBeInTheDocument();
+    expect(screen.getByText(/parsing pdf layout & tables with docling/i)).toBeInTheDocument();
+    expect(screen.getByText(/still waiting/i)).toBeInTheDocument();
+    const callsAfterTimeout = fetchMock.mock.calls.length;
+
+    // Advancing further should NOT trigger automatic polling
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAfterTimeout);
+
+    // Manual Check status triggers one fetch and displays ready state
+    returnReady = true;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /check status/i }));
+    });
+    expect(screen.getByText(/chunks: 5/i)).toBeInTheDocument();
+    expect(screen.queryByText(/still waiting/i)).not.toBeInTheDocument();
   });
 });

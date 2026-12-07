@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/run_py.js -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
+    "worker": "node scripts/run_py.js -m celery -A app.workers.celery_app.celery_app worker -Q document_ingestion --loglevel=info --pool=solo",
     "test": "node scripts/run_py.js -m pytest -p no:cacheprovider -q",
     "openapi": "node scripts/run_py.js scripts/export_openapi.py",
     "db:migrate": "node scripts/run_py.js -m alembic upgrade head",
