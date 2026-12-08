@@ -1,0 +1,6 @@
+PDF: neurontin_label.pdf
+Cell matching: True
+TableFormer mode: FAST
+Processing time: 100.60 seconds
+Tables detected: 7
+Conversion status: ConversionStatus.SUCCESS

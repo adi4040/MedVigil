@@ -10,9 +10,27 @@ class DoclingPdfParser:
 
     def _get_converter(self) -> Any:
         if self._converter is None:
-            from docling.document_converter import DocumentConverter
+            from docling.datamodel.base_models import InputFormat
+            from docling.datamodel.pipeline_options import (
+                PdfPipelineOptions,
+                TableFormerMode,
+                TableStructureOptions,
+            )
+            from docling.document_converter import DocumentConverter, PdfFormatOption
 
-            self._converter = DocumentConverter()
+            pipeline_options = PdfPipelineOptions(
+                do_ocr=False,
+                do_table_structure=True,
+                table_structure_options=TableStructureOptions(
+                    mode=TableFormerMode.FAST
+                ),
+            )
+
+            self._converter = DocumentConverter(
+                format_options={
+                    InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options)
+                }
+            )
         return self._converter
 
     def parse(self, pdf_path: str | Path) -> Tuple[Any, Optional[int]]:

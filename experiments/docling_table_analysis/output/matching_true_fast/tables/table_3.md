@@ -1,0 +1,8 @@
+TABLE 2 Risk by Indication for Antiepileptic Drugs in the Pooled Analysis
+
+| Indication   |   Placebo Patients with Events Per 1,000 Patients |   Drug Patients with Events Per 1,000 Patients |   Relative Risk: Incidence of Events in Drug Patients/Incidence in Placebo Patients |   Risk Difference: Additional Drug Patients with Events Per 1,000 Patients |
+|--------------|---------------------------------------------------|------------------------------------------------|-------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
+| Epilepsy     |                                               1.0 |                                            3.4 |                                                                                 3.5 |                                                                        2.4 |
+| Psychiatric  |                                               5.7 |                                            8.5 |                                                                                 1.5 |                                                                        2.9 |
+| Other        |                                               1.0 |                                            1.8 |                                                                                 1.9 |                                                                        0.9 |
+| Total        |                                               2.4 |                                            4.3 |                                                                                 1.8 |                                                                        1.9 |

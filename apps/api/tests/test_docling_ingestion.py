@@ -264,6 +264,9 @@ def test_celery_task_runs_in_eager_mode(sync_session):
 
 def test_chunker_forwards_max_tokens_to_huggingface_tokenizer():
     from unittest.mock import patch
+    from docling_core.transforms.chunker.hierarchical_chunker import ChunkingSerializerProvider
+    from docling_core.transforms.serializer.markdown import MarkdownTableSerializer
+    from docling_core.types.doc import DoclingDocument
 
     fake_tok = object()
     fake_hybrid = object()
@@ -283,10 +286,26 @@ def test_chunker_forwards_max_tokens_to_huggingface_tokenizer():
         model_name="sentence-transformers/all-MiniLM-L6-v2",
         max_tokens=512,
     )
-    mock_hybrid_cls.assert_called_once_with(
-        tokenizer=fake_tok,
-        merge_peers=True,
-    )
+    assert mock_hybrid_cls.call_count == 1
+    call_kwargs = mock_hybrid_cls.call_args.kwargs
+    assert call_kwargs["tokenizer"] is fake_tok
+    assert call_kwargs["merge_peers"] is True
+    provider = call_kwargs["serializer_provider"]
+    assert isinstance(provider, ChunkingSerializerProvider)
+    serializer = provider.get_serializer(DoclingDocument(name="test"))
+    assert isinstance(serializer.table_serializer, MarkdownTableSerializer)
+
+
+def test_parser_configures_tableformer_fast_and_disables_ocr():
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import TableFormerMode
+    from app.services.ingestion.parser import DoclingPdfParser
+
+    converter = DoclingPdfParser()._get_converter()
+    pdf_opts = converter.format_to_options[InputFormat.PDF].pipeline_options
+    assert pdf_opts.do_ocr is False
+    assert pdf_opts.do_table_structure is True
+    assert pdf_opts.table_structure_options.mode == TableFormerMode.FAST
 
 
 def test_worker_marks_failed_on_storage_configuration_error(sync_session):

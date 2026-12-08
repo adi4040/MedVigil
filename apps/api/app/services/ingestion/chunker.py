@@ -84,9 +84,25 @@ class DoclingHybridChunker:
     def _get_chunker(self) -> Any:
         if self._chunker is None:
             from docling.chunking import HybridChunker
+            from docling_core.transforms.chunker.hierarchical_chunker import (
+                ChunkingDocSerializer,
+                ChunkingSerializerProvider,
+            )
             from docling_core.transforms.chunker.tokenizer.huggingface import (
                 HuggingFaceTokenizer,
             )
+            from docling_core.transforms.serializer.markdown import (
+                MarkdownTableSerializer,
+            )
+
+            class MarkdownTableSerializerProvider(ChunkingSerializerProvider):
+                """Serializer provider using compact Markdown tables instead of TripletTableSerializer."""
+
+                def get_serializer(self, doc: Any) -> ChunkingDocSerializer:
+                    return ChunkingDocSerializer(
+                        doc=doc,
+                        table_serializer=MarkdownTableSerializer(),
+                    )
 
             model_name = self.tokenizer_model or "sentence-transformers/all-MiniLM-L6-v2"
             tokenizer = HuggingFaceTokenizer.from_pretrained(
@@ -96,6 +112,7 @@ class DoclingHybridChunker:
             self._chunker = HybridChunker(
                 tokenizer=tokenizer,
                 merge_peers=True,
+                serializer_provider=MarkdownTableSerializerProvider(),
             )
         return self._chunker
 
