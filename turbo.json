@@ -9,6 +9,10 @@
       "cache": false,
       "persistent": true
     },
+    "worker:embeddings": {
+      "cache": false,
+      "persistent": true
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]

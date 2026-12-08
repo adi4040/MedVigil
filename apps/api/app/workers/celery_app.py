@@ -6,7 +6,7 @@ celery_app = Celery(
     "medv_ingestion",
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
-    include=["app.workers.tasks"],
+    include=["app.workers.tasks", "app.workers.embedding_tasks"],
 )
 
 celery_app.conf.update(
@@ -21,5 +21,6 @@ celery_app.conf.update(
     task_default_queue="document_ingestion",
     task_routes={
         "app.workers.tasks.*": {"queue": "document_ingestion"},
+        "app.workers.embedding_tasks.*": {"queue": "document_embedding"},
     },
 )

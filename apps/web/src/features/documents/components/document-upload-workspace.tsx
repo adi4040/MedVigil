@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import type { components } from "@medv/api-client";
 
 import {
   Alert,
@@ -27,6 +28,9 @@ import {
   Upload,
 } from "lucide-react";
 
+import { EmbeddingJobsPanel } from "./embedding-jobs-panel";
+import { EmbeddingProgressView, isEmbeddingActive, type EmbeddingJob } from "./embedding-progress";
+
 interface PdfUploadResponse {
   document_id: string;
   patient_id: string | null;
@@ -41,15 +45,10 @@ interface PdfUploadResponse {
   uploaded_at: string;
 }
 
-interface DocumentStatusResponse {
-  document_id: string;
-  ingestion_status: string;
-  ingestion_stage: string | null;
-  progress_pct: number;
-  celery_task_id: string | null;
-  page_count: number | null;
-  chunk_count: number | null;
-  error_message: string | null;
+type DocumentStatusResponse = components["schemas"]["DocumentStatusResponse"];
+
+function isIngestionActive(status: string | null): boolean {
+  return status === "pending" || status === "queued" || status === "processing";
 }
 
 function getStageLabel(stage: string | null, status: string | null): string {
@@ -100,7 +99,8 @@ interface PresignedUrlResponse {
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const POLL_INTERVAL_MS = 2000;
-const POLL_TIMEOUT_MS = 60_000;
+const SLOW_POLL_AFTER_MS = 60_000;
+const SLOW_POLL_INTERVAL_MS = 10_000;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -117,7 +117,7 @@ export function DocumentUploadWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [uploadedDoc, setUploadedDoc] = useState<PdfUploadResponse | null>(null);
   const [docStatus, setDocStatus] = useState<DocumentStatusResponse | null>(null);
-  const [pollingTimedOut, setPollingTimedOut] = useState(false);
+  const [slowPolling, setSlowPolling] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
@@ -128,14 +128,11 @@ export function DocumentUploadWorkspace() {
   const activeStage = docStatus?.ingestion_stage ?? activeIngestionStatus;
   const activeProgressPct =
     docStatus?.progress_pct ?? getDefaultProgress(activeIngestionStatus);
+  const embedding = docStatus?.embedding;
   const isWaitingStatus =
-    activeIngestionStatus === "pending" ||
-    activeIngestionStatus === "queued" ||
-    activeIngestionStatus === "processing";
-  const shouldPollIngestion =
-    uploadedDoc !== null &&
-    (activeIngestionStatus === "queued" || activeIngestionStatus === "processing") &&
-    !pollingTimedOut;
+    isIngestionActive(activeIngestionStatus) ||
+    (activeIngestionStatus === "ready" && (!docStatus || isEmbeddingActive(embedding)));
+  const shouldPoll = uploadedDoc !== null && isWaitingStatus;
 
   useEffect(() => {
     if (!uploadedDoc || !isWaitingStatus) return;
@@ -149,7 +146,7 @@ export function DocumentUploadWorkspace() {
     if (inFlightRef.current) return null;
     inFlightRef.current = true;
     try {
-      const res = await fetch(`/api/v1/documents/${documentId}`, { signal });
+      const res = await fetch(`/api/v1/documents/${documentId}`, { cache: "no-store", signal });
       if (!res.ok) return null;
       return (await res.json()) as DocumentStatusResponse;
     } catch {
@@ -160,36 +157,29 @@ export function DocumentUploadWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!shouldPollIngestion || !uploadedDoc) return;
+    if (!shouldPoll || !uploadedDoc) return;
     let cancelled = false;
     let timerId: number | null = null;
     const controller = new AbortController();
 
     async function scheduleNext() {
       if (cancelled || !uploadedDoc) return;
-      if (Date.now() - pollStartedAtRef.current >= POLL_TIMEOUT_MS) {
-        setPollingTimedOut(true);
-        return;
-      }
-
       const latest = await fetchDocumentStatus(uploadedDoc.document_id, controller.signal);
       if (cancelled) return;
       if (latest) {
         setDocStatus(latest);
-        if (latest.ingestion_status === "ready" || latest.ingestion_status === "failed") {
-          setPollingTimedOut(false);
+        if (!isIngestionActive(latest.ingestion_status) && !isEmbeddingActive(latest.embedding)) {
+          setSlowPolling(false);
           return;
         }
       }
 
-      if (Date.now() - pollStartedAtRef.current >= POLL_TIMEOUT_MS) {
-        setPollingTimedOut(true);
-        return;
-      }
+      const slow = Date.now() - pollStartedAtRef.current >= SLOW_POLL_AFTER_MS;
+      setSlowPolling(slow);
 
       timerId = window.setTimeout(() => {
         void scheduleNext();
-      }, POLL_INTERVAL_MS);
+      }, slow ? SLOW_POLL_INTERVAL_MS : POLL_INTERVAL_MS);
     }
 
     timerId = window.setTimeout(() => {
@@ -201,22 +191,22 @@ export function DocumentUploadWorkspace() {
       controller.abort();
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [fetchDocumentStatus, shouldPollIngestion, uploadedDoc]);
+  }, [fetchDocumentStatus, shouldPoll, uploadedDoc]);
 
   async function handleManualStatusCheck() {
     if (!uploadedDoc || checkingStatus) return;
     setCheckingStatus(true);
-    pollStartedAtRef.current = Date.now();
     const latest = await fetchDocumentStatus(uploadedDoc.document_id);
     if (latest) {
       setDocStatus(latest);
-      if (latest.ingestion_status === "ready" || latest.ingestion_status === "failed") {
-        setPollingTimedOut(false);
-      } else {
-        setPollingTimedOut(false);
-      }
     }
     setCheckingStatus(false);
+  }
+
+  function handleEmbeddingJobChange(job: EmbeddingJob) {
+    setDocStatus((current) => current?.document_id === job.document_id
+      ? { ...current, embedding: job.embedding }
+      : current);
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -254,7 +244,7 @@ export function DocumentUploadWorkspace() {
     setUploading(true);
     setUploadedDoc(null);
     setDocStatus(null);
-    setPollingTimedOut(false);
+    setSlowPolling(false);
     setElapsedSeconds(0);
     pollStartedAtRef.current = Date.now();
     setDownloadUrl(null);
@@ -310,7 +300,7 @@ export function DocumentUploadWorkspace() {
     setError(null);
     setUploadedDoc(null);
     setDocStatus(null);
-    setPollingTimedOut(false);
+    setSlowPolling(false);
     setElapsedSeconds(0);
     setDownloadUrl(null);
     if (fileInputRef.current) {
@@ -506,7 +496,7 @@ export function DocumentUploadWorkspace() {
               <div className="rounded-lg border bg-muted/20 p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Docling Chunking Pipeline
+                    Parsing &amp; chunking
                   </p>
                   <Badge variant="outline" className="text-[10px] uppercase font-mono">
                     {activeIngestionStatus ?? "pending"} ({activeProgressPct}%)
@@ -537,10 +527,18 @@ export function DocumentUploadWorkspace() {
                 {docStatus?.error_message && (
                   <p className="text-xs text-destructive">{docStatus.error_message}</p>
                 )}
-                {pollingTimedOut && isWaitingStatus && (
+                {activeIngestionStatus === "ready" && embedding && (
+                  <div className="space-y-2 border-t pt-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Embedding generation
+                    </p>
+                    <EmbeddingProgressView progress={embedding} />
+                  </div>
+                )}
+                {slowPolling && isWaitingStatus && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900">
                     <span>
-                      Still waiting — background parsing is taking longer than expected.
+                      Still processing — checking for updates less often.
                     </span>
                     <Button
                       type="button"
@@ -581,6 +579,7 @@ export function DocumentUploadWorkspace() {
           )}
         </CardContent>
       </Card>
+      <EmbeddingJobsPanel onJobChange={handleEmbeddingJobChange} />
     </div>
   );
 }

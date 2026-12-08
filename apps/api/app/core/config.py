@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Optional
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -45,6 +46,9 @@ class Settings(BaseSettings):
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
     CHUNK_MAX_TOKENS: int = 512
     DOCLING_TOKENIZER_MODEL: Optional[str] = None
+    EMBEDDING_CONCURRENCY: int = Field(default=8, ge=1, le=64)
+    EMBEDDING_BATCH_SIZE: int = Field(default=32, ge=1, le=256)
+    EMBEDDING_REQUESTS_PER_MINUTE: int = Field(default=120, ge=1)
 
     model_config = SettingsConfigDict(
         env_file=(REPOSITORY_ROOT / ".env", API_DIR / ".env"),

@@ -8,6 +8,7 @@ from app.models.document import UploadedDocument
 from app.services.ingestion.pipeline import ingest_document_sync
 from app.services.storage import StorageConfigurationError, get_supabase_s3_client
 from app.workers.celery_app import celery_app
+from app.workers.embedding_tasks import dispatch_embedding_job
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ def _set_document_status_safe(
     try:
         with session_factory() as session:
             doc = session.get(UploadedDocument, document_id)
-            if doc is not None:
+            if doc is not None and doc.ingestion_status != "ready":
                 doc.ingestion_status = status_value
                 doc.error_message = error_message
                 session.commit()
@@ -79,7 +80,7 @@ def ingest_uploaded_pdf(self, document_id: str) -> Dict[str, Any]:
 
     try:
         with session_factory() as session:
-            return ingest_document_sync(
+            result = ingest_document_sync(
                 document_id=document_id,
                 session=session,
                 storage=storage,
@@ -106,6 +107,7 @@ def ingest_uploaded_pdf(self, document_id: str) -> Dict[str, Any]:
             "Database remained unavailable after background retries.",
         )
         raise
+
     except Exception as exc:
         if self.request.retries < self.max_retries:
             countdown = min(60, 10 * (2 ** self.request.retries))
@@ -124,3 +126,8 @@ def ingest_uploaded_pdf(self, document_id: str) -> Dict[str, Any]:
             "Document parsing failed after maximum background retries.",
         )
         raise
+
+    # Dispatch after the chunk commit, without sending embedding errors through Docling retries.
+    if job_id := result.pop("embedding_job_id", None):
+        dispatch_embedding_job(session_factory, document_id, job_id)
+    return result

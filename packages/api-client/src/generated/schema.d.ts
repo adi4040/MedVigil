@@ -61,6 +61,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/embedding-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Document Embedding Jobs
+         * @description List unfinished embedding jobs and their committed progress, including cancelled jobs that can resume.
+         */
+        get: operations["list_document_embedding_jobs_api_v1_documents_embedding_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Clinical PDF to Supabase S3 & Queue Docling Ingestion
+         * @description Validates a PDF file, uploads it to Supabase S3 storage, persists metadata in Supabase PostgreSQL, and publishes a Celery task to Redis for Docling hybrid chunking.
+         */
+        post: operations["upload_pdf_document_api_v1_documents_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Document Ingestion Status & Chunks
+         * @description Returns Docling parsing status, chunk count, and optionally the stored hybrid chunks.
+         */
+        get: operations["get_document_status_api_v1_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/download-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Generate Presigned PDF Download URL
+         * @description Generates a short-lived presigned URL to download an uploaded PDF from Supabase S3.
+         */
+        get: operations["get_pdf_download_url_api_v1_documents__document_id__download_url_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/embeddings/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Document Embeddings
+         * @description Cancel future embedding work for this document and keep committed vectors.
+         */
+        post: operations["cancel_document_embeddings_api_v1_documents__document_id__embeddings_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/embeddings/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Document Embeddings
+         * @description Queue the remaining chunks of an unfinished embedding job.
+         */
+        post: operations["continue_document_embeddings_api_v1_documents__document_id__embeddings_continue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -95,6 +215,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/renal/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Renal Dosing Safety (Stage 2)
+         * @description Runs the Stage 2 Gemini tool-calling agent against the clinical database to verify prescribed medication dosing against renal guidelines.
+         */
+        post: operations["evaluate_renal_dosing_api_v1_renal_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -122,6 +262,13 @@ export interface components {
              * @default 0
              */
             temperature: number | null;
+        };
+        /** Body_upload_pdf_document_api_v1_documents_upload_post */
+        Body_upload_pdf_document_api_v1_documents_upload_post: {
+            /** File */
+            file: string;
+            /** Patient Id */
+            patient_id?: string | null;
         };
         /** ClinicalGapReport */
         ClinicalGapReport: {
@@ -171,10 +318,336 @@ export interface components {
          * @enum {string}
          */
         CriterionStatus: "met" | "missing" | "unclear";
+        /**
+         * DocumentChunkOut
+         * @description Stored Docling HybridChunker text chunk.
+         */
+        DocumentChunkOut: {
+            /**
+             * Chunk Index
+             * @description Zero-based chunk sequence index.
+             */
+            chunk_index: number;
+            /**
+             * Content
+             * @description Contextualized chunk text.
+             */
+            content: string;
+            /**
+             * Id
+             * @description Unique chunk UUID.
+             */
+            id: string;
+            /**
+             * Metadata Json
+             * @description Docling provenance metadata.
+             */
+            metadata_json?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Page Number
+             * @description Source PDF page number.
+             */
+            page_number?: number | null;
+            /**
+             * Section Heading
+             * @description Docling section heading.
+             */
+            section_heading?: string | null;
+            /**
+             * Token Count
+             * @description Token count of chunk content.
+             */
+            token_count: number;
+        };
+        /** DocumentEmbeddingJob */
+        DocumentEmbeddingJob: {
+            /** Document Id */
+            document_id: string;
+            embedding: components["schemas"]["DocumentEmbeddingProgress"];
+            /** Filename */
+            filename: string;
+        };
+        /** DocumentEmbeddingJobsResponse */
+        DocumentEmbeddingJobsResponse: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["DocumentEmbeddingJob"][];
+        };
+        /** DocumentEmbeddingProgress */
+        DocumentEmbeddingProgress: {
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Continue */
+            can_continue: boolean;
+            /** Embedded Chunks */
+            embedded_chunks: number;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Progress Pct */
+            progress_pct: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "queued" | "processing" | "retrying" | "interrupted" | "ready" | "failed" | "skipped" | "cancelled";
+            /** Total Chunks */
+            total_chunks: number;
+        };
+        /**
+         * DocumentStatusResponse
+         * @description Current ingestion status and chunk summary for an uploaded PDF.
+         */
+        DocumentStatusResponse: {
+            /**
+             * Bucket
+             * @description Supabase S3 bucket name.
+             */
+            bucket: string;
+            /**
+             * Celery Task Id
+             * @description Queued Celery task ID.
+             */
+            celery_task_id?: string | null;
+            /**
+             * Chunk Count
+             * @description Number of stored hybrid chunks.
+             */
+            chunk_count?: number | null;
+            /**
+             * Chunks
+             * @description Stored hybrid chunks (returned when include_chunks=true).
+             */
+            chunks?: components["schemas"]["DocumentChunkOut"][] | null;
+            /**
+             * Document Id
+             * @description Unique uploaded document UUID.
+             */
+            document_id: string;
+            embedding: components["schemas"]["DocumentEmbeddingProgress"];
+            /**
+             * Error Message
+             * @description Sanitized failure message.
+             */
+            error_message?: string | null;
+            /**
+             * Filename
+             * @description Sanitized PDF filename.
+             */
+            filename: string;
+            /**
+             * Ingestion Stage
+             * @description Fine-grained pipeline stage: pending, queued, downloading, parsing, chunking, storing, ready, or failed.
+             */
+            ingestion_stage?: string | null;
+            /**
+             * Ingestion Status
+             * @description pending, queued, processing, ready, or failed.
+             */
+            ingestion_status: string;
+            /**
+             * Object Key
+             * @description Object key in Supabase S3.
+             */
+            object_key: string;
+            /**
+             * Page Count
+             * @description Parsed PDF page count.
+             */
+            page_count?: number | null;
+            /**
+             * Patient Id
+             * @description Optional patient identifier.
+             */
+            patient_id?: string | null;
+            /**
+             * Processed At
+             * @description UTC timestamp when Docling parsing finished.
+             */
+            processed_at?: string | null;
+            /**
+             * Progress Pct
+             * @description Estimated pipeline completion percentage (0-100).
+             * @default 0
+             */
+            progress_pct: number;
+            /**
+             * Sha256
+             * @description SHA-256 hex digest.
+             */
+            sha256: string;
+            /**
+             * Size Bytes
+             * @description Uploaded file size in bytes.
+             */
+            size_bytes: number;
+            /**
+             * Uploaded At
+             * Format: date-time
+             * @description UTC timestamp when uploaded.
+             */
+            uploaded_at: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * PdfUploadResponse
+         * @description Metadata returned after uploading a PDF to Supabase S3 and queuing parsing.
+         */
+        PdfUploadResponse: {
+            /**
+             * Bucket
+             * @description Supabase S3 bucket name.
+             */
+            bucket: string;
+            /**
+             * Celery Task Id
+             * @description Celery task ID queued in Redis for Docling parsing.
+             */
+            celery_task_id?: string | null;
+            /**
+             * Content Type
+             * @description MIME content type.
+             */
+            content_type: string;
+            /**
+             * Document Id
+             * @description Unique uploaded document UUID.
+             */
+            document_id: string;
+            /**
+             * Filename
+             * @description Sanitized PDF filename.
+             */
+            filename: string;
+            /**
+             * Ingestion Status
+             * @description Document ingestion state: pending, queued, processing, ready, or failed.
+             * @default pending
+             */
+            ingestion_status: string;
+            /**
+             * Object Key
+             * @description Object key in Supabase S3.
+             */
+            object_key: string;
+            /**
+             * Patient Id
+             * @description Optional patient identifier.
+             */
+            patient_id?: string | null;
+            /**
+             * Sha256
+             * @description SHA-256 hex digest of file contents.
+             */
+            sha256: string;
+            /**
+             * Size Bytes
+             * @description Uploaded file size in bytes.
+             */
+            size_bytes: number;
+            /**
+             * Uploaded At
+             * Format: date-time
+             * @description UTC timestamp when stored.
+             */
+            uploaded_at: string;
+        };
+        /**
+         * PresignedUrlResponse
+         * @description Short-lived presigned URL for retrieving a stored PDF.
+         */
+        PresignedUrlResponse: {
+            /**
+             * Document Id
+             * @description Unique uploaded document UUID.
+             */
+            document_id: string;
+            /**
+             * Expires In Seconds
+             * @description URL expiration duration in seconds.
+             */
+            expires_in_seconds: number;
+            /**
+             * Object Key
+             * @description Object key in Supabase S3.
+             */
+            object_key: string;
+            /**
+             * Url
+             * @description Time-limited presigned download URL.
+             */
+            url: string;
+        };
+        /**
+         * RenalAuditReport
+         * @description Structured Stage 2 renal dosing safety audit report.
+         */
+        RenalAuditReport: {
+            /**
+             * Lab Warning
+             * @description Clinical warning from lab retrieval (e.g., stale labs), if any.
+             */
+            lab_warning?: string | null;
+            /**
+             * Medication Name
+             * @description Prescribed medication name evaluated against renal guidelines.
+             */
+            medication_name: string;
+            /**
+             * Patient Id
+             * @description Unique patient identifier from the discharge record.
+             */
+            patient_id: string;
+            /**
+             * Prescribed Daily Dose Mg
+             * @description Prescribed total daily dose in milligrams.
+             */
+            prescribed_daily_dose_mg?: number | null;
+            /**
+             * Rationale
+             * @description Evidence-backed explanation citing tool outputs and guideline brackets.
+             */
+            rationale: string;
+            /**
+             * Renal Metric Value
+             * @description Verified patient renal metric value (calculated CrCl or lab eGFR).
+             */
+            renal_metric_value?: number | null;
+            /**
+             * Required Renal Metric
+             * @description Required renal biomarker metric for the medication ('crcl' or 'egfr').
+             */
+            required_renal_metric?: ("crcl" | "egfr") | null;
+            /**
+             * Tool Trace
+             * @description Ordered list of agent tool calls executed during verification.
+             */
+            tool_trace?: string[];
+            /**
+             * Verdict
+             * @description Exact safety determination assigned after rationale: 'safe', 'dose_adjustment_required', or 'insufficient_data'.
+             * @enum {string}
+             */
+            verdict: "safe" | "dose_adjustment_required" | "insufficient_data";
+        };
+        /**
+         * RenalAuditRequest
+         * @description Request payload for Stage 2 renal dosing safety evaluation.
+         */
+        RenalAuditRequest: {
+            /**
+             * Discharge Json
+             * @description JSON string containing patient_id, prescribed medication, and daily dose.
+             */
+            discharge_json: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -284,6 +757,199 @@ export interface operations {
             };
         };
     };
+    list_document_embedding_jobs_api_v1_documents_embedding_jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEmbeddingJobsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_pdf_document_api_v1_documents_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_pdf_document_api_v1_documents_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_status_api_v1_documents__document_id__get: {
+        parameters: {
+            query?: {
+                include_chunks?: boolean;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pdf_download_url_api_v1_documents__document_id__download_url_get: {
+        parameters: {
+            query?: {
+                expires_in?: number;
+            };
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresignedUrlResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_document_embeddings_api_v1_documents__document_id__embeddings_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEmbeddingJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_document_embeddings_api_v1_documents__document_id__embeddings_continue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEmbeddingJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -320,6 +986,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    evaluate_renal_dosing_api_v1_renal_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenalAuditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenalAuditReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.document_embeddings import read_embedding_progress, router as embeddings_router
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.document import DocumentChunk, UploadedDocument
@@ -27,6 +28,7 @@ from app.workers.tasks import ingest_uploaded_pdf
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
+router.include_router(embeddings_router)
 
 
 def _get_storage_client_or_503() -> SupabaseS3StorageClient:
@@ -240,6 +242,7 @@ async def get_document_status(
         error_message=doc.error_message,
         uploaded_at=doc.created_at,
         processed_at=doc.processed_at,
+        embedding=await read_embedding_progress(db, doc),
         chunks=chunk_items,
     )
 

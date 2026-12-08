@@ -126,6 +126,7 @@ def test_ingest_document_sync_parses_chunks_and_deduplicates(sync_session):
     assert summary1["page_count"] == 3
     assert summary1["chunk_count"] == 2
     assert summary1["deduplicated"] is False
+    assert doc1.embedding_status == "queued"
 
     stored_chunks = sync_session.execute(
         select(DocumentChunk).where(DocumentChunk.document_id == doc1.id)
@@ -157,6 +158,8 @@ def test_ingest_document_sync_parses_chunks_and_deduplicates(sync_session):
     )
     assert summary2["deduplicated"] is True
     assert summary2["chunk_count"] == 2
+    assert doc2.embedding_status == "queued"
+    assert doc2.embedding_job_id != doc1.embedding_job_id
     assert fake_parser.parse.call_count == 1  # Not re-parsed!
 
 
@@ -239,9 +242,14 @@ def test_celery_task_runs_in_eager_mode(sync_session):
         def __exit__(self, *args):
             return False
 
+    def dispatch_after_commit(_factory, document_id, job_id):
+        assert not sync_session.in_transaction()
+        assert (document_id, job_id) == (doc.id, doc.embedding_job_id)
+
     with (
         patch("app.workers.tasks.get_sync_session_factory", return_value=lambda: _SessionCtx()),
         patch("app.workers.tasks.get_supabase_s3_client", return_value=storage),
+        patch("app.workers.tasks.dispatch_embedding_job", side_effect=dispatch_after_commit) as dispatch,
         patch("app.services.ingestion.pipeline.DoclingPdfParser.parse", return_value=(object(), 1)),
         patch(
             "app.services.ingestion.pipeline.DoclingHybridChunker.chunk",
@@ -259,6 +267,7 @@ def test_celery_task_runs_in_eager_mode(sync_session):
 
     assert out["ingestion_status"] == "ready"
     assert out["chunk_count"] == 1
+    dispatch.assert_called_once()
     assert sync_session.get(UploadedDocument, doc.id).ingestion_status == "ready"
 
 

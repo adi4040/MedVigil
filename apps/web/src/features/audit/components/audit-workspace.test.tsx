@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuditWorkspace } from "./audit-workspace";
 
 afterEach(() => {
+  cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("AuditWorkspace", () => {
@@ -68,12 +69,15 @@ describe("AuditWorkspace", () => {
     expect(submitBtn).toBeEnabled();
   });
 
-  it("bounds document status polling and shows Check status after timeout", async () => {
+  it("slows polling for long uploads and reports embedding failures after parsing completes", async () => {
     vi.useFakeTimers();
-    let returnReady = false;
+    let phase: "parsing" | "embedding" | "failed" = "parsing";
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes("/embedding-jobs?")) {
+        return Response.json({ items: [], has_more: false });
+      }
       if (url.endsWith("/upload")) {
         return new Response(
           JSON.stringify({
@@ -93,7 +97,7 @@ describe("AuditWorkspace", () => {
         );
       }
 
-      if (!returnReady) {
+      if (phase === "parsing") {
         return new Response(
           JSON.stringify({
             document_id: "doc-123",
@@ -119,6 +123,13 @@ describe("AuditWorkspace", () => {
           page_count: 2,
           chunk_count: 5,
           error_message: null,
+          embedding: {
+            status: phase === "failed" ? "failed" : "processing",
+            embedded_chunks: 2,
+            total_chunks: 5,
+            progress_pct: 40,
+            error_message: phase === "failed" ? "Gemini returned an invalid embedding vector." : null,
+          },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
@@ -138,7 +149,7 @@ describe("AuditWorkspace", () => {
 
     expect(screen.getByTestId("pdf-upload-receipt")).toBeInTheDocument();
 
-    // Advance past the 60s polling deadline
+    // Advance past the point where status polling slows down.
     for (let i = 0; i < 31; i += 1) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2000);
@@ -147,21 +158,26 @@ describe("AuditWorkspace", () => {
 
     expect(screen.getByRole("progressbar", { name: /docling ingestion progress/i })).toBeInTheDocument();
     expect(screen.getByText(/parsing pdf layout & tables with docling/i)).toBeInTheDocument();
-    expect(screen.getByText(/still waiting/i)).toBeInTheDocument();
-    const callsAfterTimeout = fetchMock.mock.calls.length;
+    expect(screen.getByText(/checking for updates less often/i)).toBeInTheDocument();
+    const countStatusCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/doc-123")).length;
+    const slowPollCalls = countStatusCalls();
 
-    // Advancing further should NOT trigger automatic polling
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(4_000);
     });
-    expect(fetchMock.mock.calls.length).toBe(callsAfterTimeout);
-
-    // Manual Check status triggers one fetch and displays ready state
-    returnReady = true;
+    expect(countStatusCalls()).toBe(slowPollCalls);
+    phase = "embedding";
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /check status/i }));
     });
     expect(screen.getByText(/chunks: 5/i)).toBeInTheDocument();
-    expect(screen.queryByText(/still waiting/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/2 of 5 chunks embedded/i)).toBeInTheDocument();
+
+    phase = "failed";
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(screen.getByText(/invalid embedding vector/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 of 5 chunks embedded/i)).toBeInTheDocument();
   });
 });

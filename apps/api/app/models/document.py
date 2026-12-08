@@ -2,10 +2,14 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 import uuid
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from pgvector.sqlalchemy import VECTOR
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+
+EMBEDDING_DIMENSIONS = 1536
 
 
 class UploadedDocument(Base):
@@ -90,6 +94,14 @@ class UploadedDocument(Base):
         nullable=True,
         doc="UTC timestamp when parsing & chunking completed.",
     )
+    embedding_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default="pending"
+    )
+    embedding_error_code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    embedding_job_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    embedding_claim_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    embedding_lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    embedding_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -112,6 +124,13 @@ class DocumentChunk(Base):
     __tablename__ = "document_chunks"
     __table_args__ = (
         UniqueConstraint("document_id", "chunk_index", name="uq_document_chunks_doc_idx"),
+        Index(
+            "ix_document_chunks_missing_embedding",
+            "document_id",
+            "chunk_index",
+            postgresql_where=text("embedding IS NULL"),
+            sqlite_where=text("embedding IS NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(
@@ -152,6 +171,9 @@ class DocumentChunk(Base):
         Text,
         nullable=False,
         doc="Contextualized chunk text produced by HybridChunker.",
+    )
+    embedding: Mapped[Optional[list[float]]] = mapped_column(
+        VECTOR(EMBEDDING_DIMENSIONS), nullable=True, deferred=True
     )
     token_count: Mapped[int] = mapped_column(
         Integer,

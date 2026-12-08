@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models.document import DocumentChunk, UploadedDocument
+from app.services.embeddings.jobs import reset_embedding_job
 from app.services.ingestion.chunker import DoclingHybridChunker
 from app.services.ingestion.metadata import extract_document_context
 from app.services.ingestion.parser import DoclingPdfParser
@@ -75,7 +76,7 @@ def ingest_document_sync(
     if doc is None:
         raise ValueError(f"UploadedDocument '{document_id}' not found.")
 
-    if doc.ingestion_status == "ready" and (doc.chunk_count or 0) > 0:
+    if doc.ingestion_status == "ready":
         logger.info("Document %s already ingested; skipping.", document_id)
         _emit_progress(on_progress, "ready", 100)
         return {
@@ -84,6 +85,7 @@ def ingest_document_sync(
             "page_count": doc.page_count,
             "chunk_count": doc.chunk_count,
             "deduplicated": True,
+            "embedding_job_id": doc.embedding_job_id if doc.embedding_status == "queued" else None,
         }
 
     # Check for SHA-256 deduplication against previously completed documents
@@ -108,6 +110,7 @@ def ingest_document_sync(
             doc.chunk_count = cloned_count
             doc.error_message = None
             doc.processed_at = datetime.now(timezone.utc)
+            embedding_job_id = reset_embedding_job(doc, "queued")
             session.commit()
             logger.info(
                 "Deduplicated document %s from %s (%d chunks).",
@@ -122,6 +125,7 @@ def ingest_document_sync(
                 "page_count": doc.page_count,
                 "chunk_count": doc.chunk_count,
                 "deduplicated": True,
+                "embedding_job_id": embedding_job_id,
             }
 
     doc.ingestion_status = "processing"
@@ -175,6 +179,9 @@ def ingest_document_sync(
         doc.chunk_count = len(chunk_rows)
         doc.error_message = None
         doc.processed_at = datetime.now(timezone.utc)
+        embedding_job_id = (
+            reset_embedding_job(doc, "queued") if chunk_rows else reset_embedding_job(doc, "skipped", "no_chunks")
+        )
         session.commit()
         _emit_progress(on_progress, "ready", 100)
 
@@ -190,6 +197,7 @@ def ingest_document_sync(
             "page_count": doc.page_count,
             "chunk_count": doc.chunk_count,
             "deduplicated": False,
+            "embedding_job_id": embedding_job_id,
         }
     except Exception as exc:
         session.rollback()

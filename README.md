@@ -153,7 +153,7 @@ Use `LLM_PROVIDER=mock` for Stage 1 development without provider cost. Stage 2 c
 
 ### 3. Prerequisites: Start Redis and apply database migrations
 
-PDF background parsing requires **Redis** (Celery broker) and all **Supabase PostgreSQL** migrations (`001`–`006`, including `uploaded_documents` and `document_chunks`):
+PDF background parsing and embedding generation require **Redis** (Celery broker) and all **PostgreSQL** migrations, including `007_add_chunk_embeddings` with the `vector` extension:
 
 ```powershell
 pnpm db:up
@@ -170,13 +170,17 @@ pnpm seed:synthea
 
 The Synthea script loads patients and labs only. Medication and renal-guideline reference data must be seeded separately from a reviewed source.
 
-### 4. Start the application (Web, API, and Celery Worker)
+### 4. Start the application (Web, API, and Celery workers)
 
 ```powershell
 pnpm dev
 ```
 
-`pnpm dev` starts the Next.js frontend, FastAPI backend, and Celery PDF ingestion worker (`@medv/api#worker`) together via Turborepo. (You can also run the worker standalone with `pnpm dev:worker`.)
+`pnpm dev` starts Next.js, FastAPI, and the PDF ingestion and embedding workers. Run the workers individually with `pnpm dev:worker` and `pnpm dev:worker:embeddings`.
+
+The embedding worker uses `GEMINI_API_KEY` to generate one 1,536-dimensional `gemini-embedding-2` vector per chunk. Set `EMBEDDING_REQUESTS_PER_MINUTE` to your Gemini project quota (defaults to `120` per worker); `EMBEDDING_CONCURRENCY` defaults to `8` and `EMBEDDING_BATCH_SIZE` to `32`.
+
+Open **Document Upload → Embedding jobs** to see unfinished jobs, including jobs interrupted by a restart. **Continue** queues only missing vectors. **Cancel** stops the job and preserves its saved vectors. To queue a batch of already-parsed documents, run `pnpm embeddings:backfill --limit 100`.
 
 | Interface | URL |
 | --- | --- |

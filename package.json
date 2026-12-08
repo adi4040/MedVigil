@@ -3,9 +3,11 @@
   "private": true,
   "packageManager": "pnpm@11.6.0",
   "scripts": {
-    "dev": "turbo run dev worker --parallel",
+    "dev": "turbo run dev worker worker:embeddings --parallel",
     "dev:api": "pnpm --filter @medv/api dev",
     "dev:worker": "pnpm --filter @medv/api worker",
+    "dev:worker:embeddings": "pnpm --filter @medv/api worker:embeddings",
+    "embeddings:backfill": "pnpm --filter @medv/api embeddings:backfill",
     "dev:web": "pnpm --filter @medv/web dev",
     "build": "turbo run build",
     "lint": "turbo run lint",

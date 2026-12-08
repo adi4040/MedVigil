@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -40,6 +40,31 @@ class DocumentChunkOut(BaseModel):
     )
 
 
+class DocumentEmbeddingProgress(BaseModel):
+    status: Literal[
+        "pending", "queued", "processing", "retrying", "interrupted", "ready", "failed",
+        "skipped", "cancelled",
+    ]
+    embedded_chunks: int = Field(ge=0)
+    total_chunks: int = Field(ge=0)
+    progress_pct: int = Field(ge=0, le=100)
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
+    can_continue: bool
+    can_cancel: bool
+
+
+class DocumentEmbeddingJob(BaseModel):
+    document_id: str
+    filename: str
+    embedding: DocumentEmbeddingProgress
+
+
+class DocumentEmbeddingJobsResponse(BaseModel):
+    items: List[DocumentEmbeddingJob]
+    has_more: bool
+
+
 class DocumentStatusResponse(BaseModel):
     """Current ingestion status and chunk summary for an uploaded PDF."""
 
@@ -70,6 +95,7 @@ class DocumentStatusResponse(BaseModel):
         default=None,
         description="UTC timestamp when Docling parsing finished.",
     )
+    embedding: DocumentEmbeddingProgress
     chunks: Optional[List[DocumentChunkOut]] = Field(
         default=None,
         description="Stored hybrid chunks (returned when include_chunks=true).",
