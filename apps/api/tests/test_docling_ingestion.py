@@ -284,7 +284,7 @@ def test_chunker_forwards_max_tokens_to_huggingface_tokenizer():
     assert chunker is fake_hybrid
     mock_from_pretrained.assert_called_once_with(
         model_name="sentence-transformers/all-MiniLM-L6-v2",
-        max_tokens=512,
+        max_tokens=480,
     )
     assert mock_hybrid_cls.call_count == 1
     call_kwargs = mock_hybrid_cls.call_args.kwargs
@@ -391,3 +391,155 @@ def test_worker_marks_failed_after_exhausted_retries(sync_session):
     assert refreshed is not None
     assert refreshed.ingestion_status == "failed"
     assert refreshed.error_message == "Document parsing failed after maximum background retries."
+
+
+def test_extract_document_context_parses_fda_label_and_skips_boilerplate():
+    from types import SimpleNamespace
+    from app.services.ingestion.metadata import extract_document_context
+
+    fake_doc = SimpleNamespace(
+        name="neurontin_label",
+        texts=[
+            SimpleNamespace(text="This label may not be the latest approved by FDA."),
+            SimpleNamespace(text="HIGHLIGHTS OF PRESCRIBING INFORMATION"),
+            SimpleNamespace(text="NEURONTIN ® (gabapentin) capsules, for oral use"),
+            SimpleNamespace(text="INDICATIONS AND USAGE"),
+        ],
+    )
+
+    ctx = extract_document_context(
+        dl_doc=fake_doc,
+        filename="uploads/neurontin_label.pdf",
+        object_key="uploads/2026/12/neurontin_label.pdf",
+    )
+
+    assert ctx.drug_name == "NEURONTIN (gabapentin)"
+    assert ctx.document_title == "NEURONTIN ® (gabapentin) capsules, for oral use"
+    assert ctx.source == "neurontin_label.pdf"
+    assert ctx.object_key == "uploads/2026/12/neurontin_label.pdf"
+
+
+def test_extract_document_context_falls_back_to_filename():
+    from types import SimpleNamespace
+    from app.services.ingestion.metadata import extract_document_context
+
+    fake_doc = SimpleNamespace(name="", texts=[])
+    ctx = extract_document_context(dl_doc=fake_doc, filename="patient_lab_summary.pdf")
+
+    assert ctx.drug_name is None
+    assert ctx.document_title == "patient lab summary"
+    assert ctx.source == "patient_lab_summary.pdf"
+
+
+def test_chunker_prepends_document_context_and_populates_metadata():
+    from types import SimpleNamespace
+    from app.services.ingestion.metadata import DocumentContext
+
+    fake_meta = SimpleNamespace(
+        headings=["2.3 Dosage in Renal Impairment"],
+        doc_items=[SimpleNamespace(label="table", prov=[SimpleNamespace(page_no=5)])],
+    )
+    fake_chunk = SimpleNamespace(text="Creatinine clearance dosage table", meta=fake_meta)
+
+    fake_inner_chunker = MagicMock()
+    fake_inner_chunker.tokenizer = None
+    fake_inner_chunker.chunk.return_value = [fake_chunk]
+    fake_inner_chunker.contextualize.return_value = "Creatinine clearance dosage table"
+
+    wrapper = DoclingHybridChunker()
+    wrapper._chunker = fake_inner_chunker
+
+    doc_ctx = DocumentContext(
+        drug_name="NEURONTIN (gabapentin)",
+        document_title="NEURONTIN ® (gabapentin) capsules, for oral use",
+        source="neurontin_label.pdf",
+    )
+
+    records = wrapper.chunk(dl_doc=object(), doc_context=doc_ctx)
+
+    assert len(records) == 1
+    rec = records[0]
+    expected_prefix = (
+        "[Drug: NEURONTIN (gabapentin) | "
+        "Title: NEURONTIN ® (gabapentin) capsules, for oral use | "
+        "Section: 2.3 Dosage in Renal Impairment | "
+        "Source: neurontin_label.pdf]"
+    )
+    assert rec.content == f"{expected_prefix}\n\nCreatinine clearance dosage table"
+    assert rec.metadata_json["drug_name"] == "NEURONTIN (gabapentin)"
+    assert rec.metadata_json["document_title"] == "NEURONTIN ® (gabapentin) capsules, for oral use"
+    assert rec.metadata_json["section"] == "2.3 Dosage in Renal Impairment"
+    assert rec.metadata_json["source"] == "neurontin_label.pdf"
+    assert rec.token_count >= 10
+
+
+def test_ingest_document_sync_attaches_document_context_to_chunks(sync_session):
+    from types import SimpleNamespace
+    from app.models.document import DocumentChunk
+
+    doc = UploadedDocument(
+        patient_id="patient-ctx",
+        original_filename="neurontin_label.pdf",
+        content_type="application/pdf",
+        size_bytes=128,
+        sha256="ctxhash123",
+        storage_bucket="medv-test",
+        object_key="uploads/2026/12/neurontin_label.pdf",
+        ingestion_status="queued",
+    )
+    sync_session.add(doc)
+    sync_session.commit()
+
+    fake_dl_doc = SimpleNamespace(
+        name="neurontin_label",
+        texts=[SimpleNamespace(text="NEURONTIN (gabapentin) capsules, for oral use")],
+    )
+    fake_parser = MagicMock()
+    fake_parser.parse.return_value = (fake_dl_doc, 10)
+
+    fake_chunk = SimpleNamespace(
+        text="Hemodialysis patients should receive supplemental doses.",
+        meta=SimpleNamespace(
+            headings=["2.3 Dosage in Renal Impairment"],
+            doc_items=[SimpleNamespace(label="text", prov=[SimpleNamespace(page_no=4)])],
+        ),
+    )
+    fake_inner_chunker = MagicMock()
+    fake_inner_chunker.tokenizer = None
+    fake_inner_chunker.chunk.return_value = [fake_chunk]
+    fake_inner_chunker.contextualize.return_value = (
+        "Hemodialysis patients should receive supplemental doses."
+    )
+
+    chunker = DoclingHybridChunker()
+    chunker._chunker = fake_inner_chunker
+
+    def _fake_download(bucket, key, dest_path):
+        with open(dest_path, "wb") as f:
+            f.write(b"%PDF-1.4\n%%EOF")
+
+    mock_s3 = MagicMock()
+    mock_s3.download_file.side_effect = _fake_download
+    storage = SupabaseS3StorageClient(bucket="medv-test", s3_client=mock_s3)
+
+    out = ingest_document_sync(
+        document_id=doc.id,
+        session=sync_session,
+        storage=storage,
+        parser=fake_parser,
+        chunker=chunker,
+    )
+
+    assert out["ingestion_status"] == "ready"
+    assert out["chunk_count"] == 1
+
+    stored = (
+        sync_session.query(DocumentChunk)
+        .filter(DocumentChunk.document_id == doc.id)
+        .one()
+    )
+    assert stored.content.startswith("[Drug: NEURONTIN (gabapentin) |")
+    assert "Hemodialysis patients should receive supplemental doses." in stored.content
+    assert stored.metadata_json["drug_name"] == "NEURONTIN (gabapentin)"
+    assert stored.metadata_json["section"] == "2.3 Dosage in Renal Impairment"
+    assert stored.metadata_json["source"] == "neurontin_label.pdf"

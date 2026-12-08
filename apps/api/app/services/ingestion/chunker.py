@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from app.core.config import settings
+from app.services.ingestion.metadata import DocumentContext
 
 
 @dataclass
@@ -25,11 +26,33 @@ def _estimate_token_count(text: str, tokenizer: Optional[Any] = None) -> int:
     return len(text.split())
 
 
+def format_chunk_context_prefix(
+    doc_context: Optional[DocumentContext],
+    section_heading: Optional[str],
+) -> str:
+    """Build a compact single-line document context header for embedding."""
+    if doc_context is None:
+        return ""
+
+    parts: List[str] = []
+    if doc_context.drug_name:
+        parts.append(f"Drug: {doc_context.drug_name[:60]}")
+    if doc_context.document_title:
+        parts.append(f"Title: {doc_context.document_title[:80]}")
+    if section_heading:
+        parts.append(f"Section: {section_heading[:80]}")
+    if doc_context.source:
+        parts.append(f"Source: {doc_context.source[:60]}")
+
+    return f"[{' | '.join(parts)}]" if parts else ""
+
+
 def extract_chunk_record(
     chunk: Any,
     chunk_index: int,
     contextualized_text: str,
     tokenizer: Optional[Any] = None,
+    doc_context: Optional[DocumentContext] = None,
 ) -> ParsedChunk:
     """Normalize a Docling HybridChunker output chunk into database-ready fields."""
     meta = getattr(chunk, "meta", None)
@@ -56,11 +79,19 @@ def extract_chunk_record(
         "page_numbers": sorted(page_numbers),
         "labels": sorted(set(labels)),
     }
+    if doc_context is not None:
+        metadata_json["drug_name"] = doc_context.drug_name
+        metadata_json["document_title"] = doc_context.document_title
+        metadata_json["section"] = section_heading
+        metadata_json["source"] = doc_context.source
+
+    prefix = format_chunk_context_prefix(doc_context, section_heading)
+    final_text = f"{prefix}\n\n{contextualized_text}" if prefix else contextualized_text
 
     return ParsedChunk(
         chunk_index=chunk_index,
-        content=contextualized_text,
-        token_count=_estimate_token_count(contextualized_text, tokenizer=tokenizer),
+        content=final_text,
+        token_count=_estimate_token_count(final_text, tokenizer=tokenizer),
         page_number=page_number,
         section_heading=section_heading,
         metadata_json=metadata_json,
@@ -105,9 +136,13 @@ class DoclingHybridChunker:
                     )
 
             model_name = self.tokenizer_model or "sentence-transformers/all-MiniLM-L6-v2"
+            # Reserve ~32 tokens for the prepended document-level context prefix.
+            effective_max_tokens = (
+                max(64, self.max_tokens - 32) if self.max_tokens > 64 else self.max_tokens
+            )
             tokenizer = HuggingFaceTokenizer.from_pretrained(
                 model_name=model_name,
-                max_tokens=self.max_tokens,
+                max_tokens=effective_max_tokens,
             )
             self._chunker = HybridChunker(
                 tokenizer=tokenizer,
@@ -116,7 +151,11 @@ class DoclingHybridChunker:
             )
         return self._chunker
 
-    def chunk(self, dl_doc: Any) -> List[ParsedChunk]:
+    def chunk(
+        self,
+        dl_doc: Any,
+        doc_context: Optional[DocumentContext] = None,
+    ) -> List[ParsedChunk]:
         """Split a DoclingDocument into contextualized hybrid chunks."""
         chunker = self._get_chunker()
         tokenizer = getattr(chunker, "tokenizer", None)
@@ -133,6 +172,7 @@ class DoclingHybridChunker:
                     chunk_index=len(records),
                     contextualized_text=text,
                     tokenizer=tokenizer,
+                    doc_context=doc_context,
                 )
             )
         return records

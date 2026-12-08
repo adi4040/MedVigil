@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models.document import DocumentChunk, UploadedDocument
 from app.services.ingestion.chunker import DoclingHybridChunker
+from app.services.ingestion.metadata import extract_document_context
 from app.services.ingestion.parser import DoclingPdfParser
 from app.services.storage.supabase_s3 import SupabaseS3StorageClient
 
@@ -140,9 +141,17 @@ def ingest_document_sync(
 
         _emit_progress(on_progress, "parsing", 50)
         dl_doc, page_count = active_parser.parse(temp_path)
+        doc_context = extract_document_context(
+            dl_doc=dl_doc,
+            filename=doc.original_filename,
+            object_key=doc.object_key,
+        )
 
         _emit_progress(on_progress, "chunking", 80)
-        parsed_chunks = active_chunker.chunk(dl_doc)
+        if isinstance(active_chunker, DoclingHybridChunker):
+            parsed_chunks = active_chunker.chunk(dl_doc, doc_context=doc_context)
+        else:
+            parsed_chunks = active_chunker.chunk(dl_doc)
 
         _emit_progress(on_progress, "storing", 92)
         session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
