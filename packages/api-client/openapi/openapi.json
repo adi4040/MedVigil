@@ -238,6 +238,27 @@
         "title": "DocumentChunkOut",
         "type": "object"
       },
+      "DocumentDownloadResponse": {
+        "description": "Application download path scoped to an upload receipt.",
+        "properties": {
+          "document_id": {
+            "description": "Unique uploaded document UUID.",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "url": {
+            "description": "Relative application download URL.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "url"
+        ],
+        "title": "DocumentDownloadResponse",
+        "type": "object"
+      },
       "DocumentEmbeddingJob": {
         "properties": {
           "document_id": {
@@ -359,11 +380,6 @@
       "DocumentStatusResponse": {
         "description": "Current ingestion status and chunk summary for an uploaded PDF.",
         "properties": {
-          "bucket": {
-            "description": "Supabase S3 bucket name.",
-            "title": "Bucket",
-            "type": "string"
-          },
           "celery_task_id": {
             "anyOf": [
               {
@@ -445,11 +461,6 @@
             "title": "Ingestion Status",
             "type": "string"
           },
-          "object_key": {
-            "description": "Object key in Supabase S3.",
-            "title": "Object Key",
-            "type": "string"
-          },
           "page_count": {
             "anyOf": [
               {
@@ -517,8 +528,6 @@
           "filename",
           "size_bytes",
           "sha256",
-          "bucket",
-          "object_key",
           "ingestion_status",
           "uploaded_at",
           "embedding"
@@ -540,13 +549,8 @@
         "type": "object"
       },
       "PdfUploadResponse": {
-        "description": "Metadata returned after uploading a PDF to Supabase S3 and queuing parsing.",
+        "description": "Receipt for an upload that resolves to shared PDF content.",
         "properties": {
-          "bucket": {
-            "description": "Supabase S3 bucket name.",
-            "title": "Bucket",
-            "type": "string"
-          },
           "celery_task_id": {
             "anyOf": [
               {
@@ -580,11 +584,6 @@
             "title": "Ingestion Status",
             "type": "string"
           },
-          "object_key": {
-            "description": "Object key in Supabase S3.",
-            "title": "Object Key",
-            "type": "string"
-          },
           "patient_id": {
             "anyOf": [
               {
@@ -596,6 +595,11 @@
             ],
             "description": "Optional patient identifier.",
             "title": "Patient Id"
+          },
+          "reused_content": {
+            "description": "Whether the PDF was already present in storage.",
+            "title": "Reused Content",
+            "type": "boolean"
           },
           "sha256": {
             "description": "SHA-256 hex digest of file contents.",
@@ -620,44 +624,10 @@
           "content_type",
           "size_bytes",
           "sha256",
-          "bucket",
-          "object_key",
+          "reused_content",
           "uploaded_at"
         ],
         "title": "PdfUploadResponse",
-        "type": "object"
-      },
-      "PresignedUrlResponse": {
-        "description": "Short-lived presigned URL for retrieving a stored PDF.",
-        "properties": {
-          "document_id": {
-            "description": "Unique uploaded document UUID.",
-            "title": "Document Id",
-            "type": "string"
-          },
-          "expires_in_seconds": {
-            "description": "URL expiration duration in seconds.",
-            "title": "Expires In Seconds",
-            "type": "integer"
-          },
-          "object_key": {
-            "description": "Object key in Supabase S3.",
-            "title": "Object Key",
-            "type": "string"
-          },
-          "url": {
-            "description": "Time-limited presigned download URL.",
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "document_id",
-          "object_key",
-          "url",
-          "expires_in_seconds"
-        ],
-        "title": "PresignedUrlResponse",
         "type": "object"
       },
       "RenalAuditReport": {
@@ -982,7 +952,7 @@
     },
     "/api/v1/documents/upload": {
       "post": {
-        "description": "Validates a PDF file, uploads it to Supabase S3 storage, persists metadata in Supabase PostgreSQL, and publishes a Celery task to Redis for Docling hybrid chunking.",
+        "description": "Registers an upload receipt, reusing stored PDF bytes, chunks, and embeddings by SHA-256.",
         "operationId": "upload_pdf_document_api_v1_documents_upload_post",
         "requestBody": {
           "content": {
@@ -1016,7 +986,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Upload Clinical PDF to Supabase S3 & Queue Docling Ingestion",
+        "summary": "Register a clinical PDF upload",
         "tags": [
           "Documents"
         ]
@@ -1075,10 +1045,9 @@
         ]
       }
     },
-    "/api/v1/documents/{document_id}/download-url": {
+    "/api/v1/documents/{document_id}/download": {
       "get": {
-        "description": "Generates a short-lived presigned URL to download an uploaded PDF from Supabase S3.",
-        "operationId": "get_pdf_download_url_api_v1_documents__document_id__download_url_get",
+        "operationId": "download_document_pdf_api_v1_documents__document_id__download_get",
         "parameters": [
           {
             "in": "path",
@@ -1088,26 +1057,15 @@
               "title": "Document Id",
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "expires_in",
-            "required": false,
-            "schema": {
-              "default": 300,
-              "maximum": 3600,
-              "minimum": 30,
-              "title": "Expires In",
-              "type": "integer"
-            }
           }
         ],
         "responses": {
           "200": {
             "content": {
-              "application/json": {
+              "application/pdf": {
                 "schema": {
-                  "$ref": "#/components/schemas/PresignedUrlResponse"
+                  "format": "binary",
+                  "type": "string"
                 }
               }
             },
@@ -1124,7 +1082,49 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Generate Presigned PDF Download URL",
+        "summary": "Download the shared PDF using this upload's filename",
+        "tags": [
+          "Documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/download-url": {
+      "get": {
+        "operationId": "get_pdf_download_url_api_v1_documents__document_id__download_url_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDownloadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get the upload's PDF download path",
         "tags": [
           "Documents"
         ]

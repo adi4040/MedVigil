@@ -1,7 +1,7 @@
 from app.services.ingestion.chunker import DoclingHybridChunker, ParsedChunk
 from app.services.ingestion.metadata import DocumentContext, extract_document_context
 from app.services.ingestion.parser import DoclingPdfParser
-from app.services.ingestion.pipeline import ingest_document_sync
+from app.services.ingestion.pipeline import ingest_content_sync
 
 __all__ = [
     "DoclingHybridChunker",
@@ -9,5 +9,5 @@ __all__ = [
     "DocumentContext",
     "ParsedChunk",
     "extract_document_context",
-    "ingest_document_sync",
+    "ingest_content_sync",
 ]

@@ -12,27 +12,19 @@ from app.db.base import Base
 EMBEDDING_DIMENSIONS = 1536
 
 
-class UploadedDocument(Base):
-    """Metadata record for PDF clinical documents stored in Supabase S3."""
+class DocumentContent(Base):
+    """The stored PDF and its processing state, shared by all uploads of the same bytes."""
 
-    __tablename__ = "uploaded_documents"
+    __tablename__ = "document_contents"
+    __table_args__ = (
+        UniqueConstraint("storage_bucket", "object_key", name="uq_document_contents_storage_object"),
+    )
 
     id: Mapped[str] = mapped_column(
         String(36),
         primary_key=True,
         default=lambda: str(uuid.uuid4()),
-        doc="Unique document identifier (UUID).",
-    )
-    patient_id: Mapped[Optional[str]] = mapped_column(
-        String(64),
-        nullable=True,
-        index=True,
-        doc="Optional associated patient identifier.",
-    )
-    original_filename: Mapped[str] = mapped_column(
-        String(255),
-        nullable=False,
-        doc="Sanitized PDF filename.",
+        doc="Unique identifier for the shared PDF (UUID).",
     )
     content_type: Mapped[str] = mapped_column(
         String(100),
@@ -48,7 +40,7 @@ class UploadedDocument(Base):
     sha256: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
-        index=True,
+        unique=True,
         doc="Hex-encoded SHA-256 checksum of uploaded PDF bytes.",
     )
     storage_bucket: Mapped[str] = mapped_column(
@@ -59,9 +51,9 @@ class UploadedDocument(Base):
     object_key: Mapped[str] = mapped_column(
         String(512),
         nullable=False,
-        unique=True,
         doc="Unique S3 object key within the bucket.",
     )
+    legacy_locations: Mapped[Optional[List[Dict[str, str]]]] = mapped_column(JSON(none_as_null=True))
     celery_task_id: Mapped[Optional[str]] = mapped_column(
         String(64),
         nullable=True,
@@ -71,9 +63,12 @@ class UploadedDocument(Base):
         String(24),
         nullable=False,
         default="pending",
+        server_default="pending",
         index=True,
         doc="Ingestion pipeline state: pending, queued, processing, ready, or failed.",
     )
+    ingestion_claim_id: Mapped[Optional[str]] = mapped_column(String(36))
+    ingestion_lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     page_count: Mapped[Optional[int]] = mapped_column(
         Integer,
         nullable=True,
@@ -106,16 +101,31 @@ class UploadedDocument(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
-        doc="Record creation timestamp.",
+        doc="Timestamp of the first upload of this content.",
     )
 
     chunks: Mapped[List["DocumentChunk"]] = relationship(
         "DocumentChunk",
-        back_populates="document",
+        back_populates="document_content",
         cascade="all, delete-orphan",
         order_by="DocumentChunk.chunk_index",
         lazy="select",
     )
+
+
+class UploadedDocument(Base):
+    """An upload receipt and its association with a shared PDF."""
+
+    __tablename__ = "uploaded_documents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    patient_id: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("document_contents.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    content: Mapped[DocumentContent] = relationship(lazy="raise")
 
 
 class DocumentChunk(Base):
@@ -123,10 +133,10 @@ class DocumentChunk(Base):
 
     __tablename__ = "document_chunks"
     __table_args__ = (
-        UniqueConstraint("document_id", "chunk_index", name="uq_document_chunks_doc_idx"),
+        UniqueConstraint("content_id", "chunk_index", name="uq_document_chunks_content_idx"),
         Index(
             "ix_document_chunks_missing_embedding",
-            "document_id",
+            "content_id",
             "chunk_index",
             postgresql_where=text("embedding IS NULL"),
             sqlite_where=text("embedding IS NULL"),
@@ -139,18 +149,11 @@ class DocumentChunk(Base):
         default=lambda: str(uuid.uuid4()),
         doc="Unique chunk identifier (UUID).",
     )
-    document_id: Mapped[str] = mapped_column(
+    content_id: Mapped[str] = mapped_column(
         String(36),
-        ForeignKey("uploaded_documents.id", ondelete="CASCADE"),
+        ForeignKey("document_contents.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
-        doc="Parent uploaded_documents.id foreign key.",
-    )
-    patient_id: Mapped[Optional[str]] = mapped_column(
-        String(64),
-        nullable=True,
-        index=True,
-        doc="Denormalized patient_id for filtered chunk lookup.",
+        doc="Parent document_contents.id foreign key.",
     )
     chunk_index: Mapped[int] = mapped_column(
         Integer,
@@ -193,7 +196,6 @@ class DocumentChunk(Base):
         doc="Chunk creation timestamp.",
     )
 
-    document: Mapped["UploadedDocument"] = relationship(
-        "UploadedDocument",
+    document_content: Mapped[DocumentContent] = relationship(
         back_populates="chunks",
     )

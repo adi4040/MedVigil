@@ -24,7 +24,7 @@ class DocumentContext:
 
     drug_name: Optional[str]
     document_title: Optional[str]
-    source: str
+    source: Optional[str]
     object_key: Optional[str] = None
 
 
@@ -66,11 +66,11 @@ def _fallback_title_from_filename(filename: str) -> str:
 
 def extract_document_context(
     dl_doc: Any,
-    filename: str,
+    filename: Optional[str] = None,
     object_key: Optional[str] = None,
 ) -> DocumentContext:
     """Extract compact document-level context (drug name, title, source) from a DoclingDocument."""
-    source = os.path.basename((filename or "").strip()) or "unknown"
+    source = os.path.basename((filename or "").strip()) or None
     candidates = _iter_early_texts(dl_doc)
 
     document_title: Optional[str] = None
@@ -88,7 +88,7 @@ def extract_document_context(
         if document_title is None and len(line) >= 3:
             document_title = line[:140]
 
-    if not document_title:
+    if not document_title and source:
         doc_name = getattr(dl_doc, "name", None)
         if isinstance(doc_name, str) and doc_name.strip():
             document_title = _clean_line(doc_name)[:140]

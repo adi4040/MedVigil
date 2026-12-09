@@ -5,7 +5,7 @@ from uuid import uuid4
 from sqlalchemy import and_, bindparam, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models.document import DocumentChunk, UploadedDocument
+from app.models.document import DocumentChunk, DocumentContent
 from app.services.embeddings.jobs import RUNNING_STATES, chunk_counts, expired_lease_clause, utcnow
 
 
@@ -23,27 +23,26 @@ class ChunkToEmbed:
 class EmbeddingJobStore:
     """Short transactions guarded by the current job and its worker's expiring claim."""
 
-    def __init__(self, session_factory: sessionmaker, document_id: str, job_id: str):
+    def __init__(self, session_factory: sessionmaker, content_id: str, job_id: str):
         self._sessions = session_factory
-        self._document_id = document_id
-        self._job_id = job_id
+        self._content_id = content_id
         self._claim_id = str(uuid4())
         self._job = and_(
-            UploadedDocument.id == document_id,
-            UploadedDocument.ingestion_status == "ready",
-            UploadedDocument.embedding_job_id == job_id,
+            DocumentContent.id == content_id,
+            DocumentContent.ingestion_status == "ready",
+            DocumentContent.embedding_job_id == job_id,
         )
 
-    def claim(self) -> str | None:
+    def claim(self) -> bool:
         now = utcnow()
         with self._sessions.begin() as session:
             return session.scalar(
-                update(UploadedDocument)
+                update(DocumentContent)
                 .where(
                     self._job,
                     or_(
-                        UploadedDocument.embedding_status == "queued",
-                        and_(UploadedDocument.embedding_status.in_(RUNNING_STATES), expired_lease_clause(now)),
+                        DocumentContent.embedding_status == "queued",
+                        and_(DocumentContent.embedding_status.in_(RUNNING_STATES), expired_lease_clause(now)),
                     ),
                 )
                 .values(
@@ -53,22 +52,22 @@ class EmbeddingJobStore:
                     embedding_lease_until=now + timedelta(seconds=LEASE_SECONDS),
                     embedding_updated_at=now,
                 )
-                .returning(UploadedDocument.original_filename)
-            )
+                .returning(DocumentContent.id)
+            ) is not None
 
     def _owned(self, now):
         return and_(
             self._job,
-            UploadedDocument.embedding_claim_id == self._claim_id,
-            UploadedDocument.embedding_status.in_(RUNNING_STATES),
-            UploadedDocument.embedding_lease_until > now,
+            DocumentContent.embedding_claim_id == self._claim_id,
+            DocumentContent.embedding_status.in_(RUNNING_STATES),
+            DocumentContent.embedding_lease_until > now,
         )
 
-    def load_batch(self, after_index: int, limit: int, filename: str) -> list[ChunkToEmbed]:
+    def load_batch(self, after_index: int, limit: int) -> list[ChunkToEmbed]:
         with self._sessions() as session:
             rows = session.execute(
                 select(DocumentChunk.id, DocumentChunk.chunk_index, DocumentChunk.content, DocumentChunk.metadata_json)
-                .join(UploadedDocument, DocumentChunk.document_id == UploadedDocument.id)
+                .join(DocumentContent, DocumentChunk.content_id == DocumentContent.id)
                 .where(self._owned(utcnow()), DocumentChunk.embedding.is_(None), DocumentChunk.chunk_index > after_index)
                 .order_by(DocumentChunk.chunk_index)
                 .limit(limit)
@@ -78,7 +77,7 @@ class EmbeddingJobStore:
         for chunk_id, index, content, metadata in rows:
             title = metadata.get("document_title") if isinstance(metadata, dict) else None
             title = title.strip() if isinstance(title, str) else ""
-            batch.append(ChunkToEmbed(chunk_id, index, title or filename.strip() or "none", content))
+            batch.append(ChunkToEmbed(chunk_id, index, title or "none", content))
         return batch
 
     def _renew(self, session: Session, retry_code: str | None, has_progress: bool = False) -> bool:
@@ -92,10 +91,10 @@ class EmbeddingJobStore:
             values["embedding_updated_at"] = now
 
         return session.scalar(
-            update(UploadedDocument)
+            update(DocumentContent)
             .where(self._owned(now))
             .values(**values)
-            .returning(UploadedDocument.id)
+            .returning(DocumentContent.id)
         ) is not None
 
     def save_batch(self, vectors: list[tuple[str, list[float]]], retry_code: str | None) -> bool:
@@ -109,7 +108,7 @@ class EmbeddingJobStore:
                 session.execute(
                     update(table)
                     .where(
-                        table.c.document_id == self._document_id,
+                        table.c.content_id == self._content_id,
                         table.c.id == bindparam("target_chunk_id"),
                         table.c.embedding.is_(None),
                     )
@@ -123,7 +122,7 @@ class EmbeddingJobStore:
             if not self._renew(session, None):
                 return None
 
-            counts = session.execute(chunk_counts([self._document_id])).one_or_none()
+            counts = session.execute(chunk_counts([self._content_id])).one_or_none()
             if counts is None:
                 status, error_code = "skipped", "no_chunks"
             elif counts.embedded == counts.total:
@@ -132,7 +131,7 @@ class EmbeddingJobStore:
                 status, error_code = "failed", error_code or "worker_error"
 
             session.execute(
-                update(UploadedDocument)
+                update(DocumentContent)
                 .where(self._job)
                 .values(
                     embedding_status=status,

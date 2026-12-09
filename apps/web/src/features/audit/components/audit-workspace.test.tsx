@@ -87,8 +87,7 @@ describe("AuditWorkspace", () => {
             content_type: "application/pdf",
             size_bytes: 120,
             sha256: "abc",
-            bucket: "medv-test",
-            object_key: "uploads/doc-123.pdf",
+            reused_content: true,
             celery_task_id: "task-123",
             ingestion_status: "queued",
             uploaded_at: "2026-12-07T12:00:00Z",
@@ -148,6 +147,8 @@ describe("AuditWorkspace", () => {
     });
 
     expect(screen.getByTestId("pdf-upload-receipt")).toBeInTheDocument();
+    expect(screen.getByText("Existing PDF reused")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /download pdf/i })).toHaveAttribute("href", "/api/v1/documents/doc-123/download");
 
     // Advance past the point where status polling slows down.
     for (let i = 0; i < 31; i += 1) {

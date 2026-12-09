@@ -8,6 +8,7 @@
     "dev:worker": "pnpm --filter @medv/api worker",
     "dev:worker:embeddings": "pnpm --filter @medv/api worker:embeddings",
     "embeddings:backfill": "pnpm --filter @medv/api embeddings:backfill",
+    "documents:reconcile-storage": "pnpm --filter @medv/api documents:reconcile-storage",
     "dev:web": "pnpm --filter @medv/web dev",
     "build": "turbo run build",
     "lint": "turbo run lint",

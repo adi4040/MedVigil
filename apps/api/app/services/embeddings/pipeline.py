@@ -58,15 +58,14 @@ async def embed_document(
     store: EmbeddingJobStore,
     open_embedder: Callable[[], AbstractAsyncContextManager[GeminiEmbedder]] = open_gemini_embedder,
 ) -> str:
-    filename = await asyncio.to_thread(store.claim)
-    if filename is None:
+    if not await asyncio.to_thread(store.claim):
         return "unclaimed"
 
     error_code = None
     try:
         async with open_embedder() as embedder:
             cursor = -1
-            while batch := await asyncio.to_thread(store.load_batch, cursor, settings.EMBEDDING_BATCH_SIZE, filename):
+            while batch := await asyncio.to_thread(store.load_batch, cursor, settings.EMBEDDING_BATCH_SIZE):
                 cursor = batch[-1].index
                 failures = await _embed_batch(store, embedder, batch)
                 if failures is None:

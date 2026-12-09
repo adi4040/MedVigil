@@ -21,7 +21,7 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
-  ExternalLink,
+  Download,
   FileText,
   FileUp,
   RotateCcw,
@@ -29,22 +29,9 @@ import {
 } from "lucide-react";
 
 import { EmbeddingJobsPanel } from "./embedding-jobs-panel";
-import { EmbeddingProgressView, isEmbeddingActive, type EmbeddingJob } from "./embedding-progress";
+import { EmbeddingProgressView, isEmbeddingActive } from "./embedding-progress";
 
-interface PdfUploadResponse {
-  document_id: string;
-  patient_id: string | null;
-  filename: string;
-  content_type: string;
-  size_bytes: number;
-  sha256: string;
-  bucket: string;
-  object_key: string;
-  celery_task_id: string | null;
-  ingestion_status: string;
-  uploaded_at: string;
-}
-
+type PdfUploadResponse = components["schemas"]["PdfUploadResponse"];
 type DocumentStatusResponse = components["schemas"]["DocumentStatusResponse"];
 
 function isIngestionActive(status: string | null): boolean {
@@ -90,13 +77,6 @@ function getDefaultProgress(status: string | null): number {
   }
 }
 
-interface PresignedUrlResponse {
-  document_id: string;
-  object_key: string;
-  url: string;
-  expires_in_seconds: number;
-}
-
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const POLL_INTERVAL_MS = 2000;
 const SLOW_POLL_AFTER_MS = 60_000;
@@ -113,14 +93,12 @@ export function DocumentUploadWorkspace() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [patientId, setPatientId] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [loadingUrl, setLoadingUrl] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadedDoc, setUploadedDoc] = useState<PdfUploadResponse | null>(null);
   const [docStatus, setDocStatus] = useState<DocumentStatusResponse | null>(null);
   const [slowPolling, setSlowPolling] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const inFlightRef = useRef(false);
   const pollStartedAtRef = useRef<number>(0);
 
@@ -203,16 +181,9 @@ export function DocumentUploadWorkspace() {
     setCheckingStatus(false);
   }
 
-  function handleEmbeddingJobChange(job: EmbeddingJob) {
-    setDocStatus((current) => current?.document_id === job.document_id
-      ? { ...current, embedding: job.embedding }
-      : current);
-  }
-
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
     setError(null);
-    setDownloadUrl(null);
     if (!file) {
       setSelectedFile(null);
       return;
@@ -247,7 +218,6 @@ export function DocumentUploadWorkspace() {
     setSlowPolling(false);
     setElapsedSeconds(0);
     pollStartedAtRef.current = Date.now();
-    setDownloadUrl(null);
 
     try {
       const formData = new FormData();
@@ -275,25 +245,6 @@ export function DocumentUploadWorkspace() {
     }
   }
 
-  async function handleFetchDownloadUrl() {
-    if (!uploadedDoc) return;
-    setError(null);
-    setLoadingUrl(true);
-    try {
-      const response = await fetch(`/api/v1/documents/${uploadedDoc.document_id}/download-url`);
-      if (!response.ok) {
-        const errBody = (await response.json().catch(() => null)) as { detail?: string } | null;
-        throw new Error(errBody?.detail ?? `Failed to fetch download URL (${response.status})`);
-      }
-      const data = (await response.json()) as PresignedUrlResponse;
-      setDownloadUrl(data.url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create presigned URL.");
-    } finally {
-      setLoadingUrl(false);
-    }
-  }
-
   function handleReset() {
     setSelectedFile(null);
     setPatientId("");
@@ -302,7 +253,6 @@ export function DocumentUploadWorkspace() {
     setDocStatus(null);
     setSlowPolling(false);
     setElapsedSeconds(0);
-    setDownloadUrl(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -402,16 +352,16 @@ export function DocumentUploadWorkspace() {
                 Storage Receipt
               </Badge>
               <CardTitle className="text-xl font-bold tracking-tight">
-                Supabase S3 Object Metadata
+                Document details
               </CardTitle>
               <CardDescription className="text-xs">
-                Verified checksum, S3 object key, and presigned download access.
+                Upload identity, PDF checksum, and shared processing progress.
               </CardDescription>
             </div>
             {uploadedDoc && (
               <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/15 text-emerald-700 px-3 py-1 text-xs font-semibold">
                 <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                Stored
+                {uploadedDoc.reused_content ? "Existing PDF reused" : "Stored"}
               </Badge>
             )}
           </div>
@@ -425,8 +375,7 @@ export function DocumentUploadWorkspace() {
                 No PDF Uploaded Yet
               </p>
               <p className="text-xs text-muted-foreground max-w-md mx-auto leading-relaxed">
-                Select a PDF file and submit to store it in Supabase S3 and view its object key,
-                SHA-256 checksum, and presigned download link.
+                Select a PDF to register an upload and get its receipt and download link.
               </p>
             </div>
           )}
@@ -434,7 +383,7 @@ export function DocumentUploadWorkspace() {
           {uploading && (
             <div className="rounded-xl border border-border bg-muted/20 p-8 text-center space-y-2">
               <p className="text-sm font-semibold text-foreground animate-pulse">
-                Validating &amp; Uploading PDF to Supabase S3...
+                Checking PDF content...
               </p>
               <p className="text-xs text-muted-foreground">
                 Computing SHA-256 digest and persisting document metadata.
@@ -455,10 +404,10 @@ export function DocumentUploadWorkspace() {
                 </div>
                 <div className="rounded-lg border bg-muted/20 p-3">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Bucket
+                    Patient ID
                   </p>
                   <p className="mt-1 text-xs font-mono font-semibold text-foreground">
-                    {uploadedDoc.bucket}
+                    {uploadedDoc.patient_id ?? "—"}
                   </p>
                 </div>
                 <div className="rounded-lg border bg-muted/20 p-3">
@@ -477,13 +426,6 @@ export function DocumentUploadWorkspace() {
                     {formatBytes(uploadedDoc.size_bytes)}
                   </p>
                 </div>
-              </div>
-
-              <div className="rounded-lg border bg-card p-3 space-y-1">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  S3 Object Key
-                </p>
-                <p className="text-xs font-mono text-foreground break-all">{uploadedDoc.object_key}</p>
               </div>
 
               <div className="rounded-lg border bg-card p-3 space-y-1">
@@ -555,31 +497,17 @@ export function DocumentUploadWorkspace() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={loadingUrl}
-                  onClick={handleFetchDownloadUrl}
-                >
-                  {loadingUrl ? "Generating Link..." : "Generate Presigned Download URL"}
-                </Button>
-                {downloadUrl && (
-                  <a
-                    href={downloadUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
-                  >
-                    Open Presigned PDF <ExternalLink className="h-3.5 w-3.5" />
+                <Button variant="outline" size="sm" asChild>
+                  <a href={`/api/v1/documents/${encodeURIComponent(uploadedDoc.document_id)}/download`} download>
+                    <Download className="h-3.5 w-3.5" /> Download PDF
                   </a>
-                )}
+                </Button>
               </div>
             </div>
           )}
         </CardContent>
       </Card>
-      <EmbeddingJobsPanel onJobChange={handleEmbeddingJobChange} />
+      <EmbeddingJobsPanel onJobChange={() => void handleManualStatusCheck()} />
     </div>
   );
 }

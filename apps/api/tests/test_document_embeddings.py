@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
-from app.models.document import EMBEDDING_DIMENSIONS, DocumentChunk, UploadedDocument
+from app.models.document import EMBEDDING_DIMENSIONS, DocumentChunk, DocumentContent, UploadedDocument
 from app.services.embeddings import provider
 from app.services.embeddings.jobs import reset_embedding_job, utcnow
 from app.services.embeddings.pipeline import embed_document
@@ -52,26 +52,27 @@ def embedding_db(tmp_path):
         async with async_sessions() as session:
             yield session
 
-    document_ids = []
+    content_ids = []
 
     def seed(*, queued=False, chunk_count=3):
-        doc_id = str(uuid4())
-        doc = UploadedDocument(
-            id=doc_id, original_filename="sample.pdf", size_bytes=12, sha256="a" * 64,
-            storage_bucket="test", object_key=f"{doc_id}.pdf", ingestion_status="ready", chunk_count=chunk_count,
+        content_id = str(uuid4())
+        content = DocumentContent(
+            id=content_id, size_bytes=12, sha256=f"{uuid4().hex}{uuid4().hex}",
+            storage_bucket="test", object_key=f"{content_id}.pdf", ingestion_status="ready", chunk_count=chunk_count,
         )
-        job_id = reset_embedding_job(doc, "queued") if queued else None
+        doc = UploadedDocument(original_filename="sample.pdf", content=content)
+        job_id = reset_embedding_job(content, "queued") if queued else None
         with sessions.begin() as session:
             session.add(doc)
             session.add_all([
                 DocumentChunk(
-                    id=f"{doc_id[:30]}-{index}", document=doc, chunk_index=index, content=f"Chunk {index}",
+                    document_content=content, chunk_index=index, content=f"Chunk {index}",
                     metadata_json={"document_title": "Example title"} if index == 0 else None,
                 )
                 for index in range(chunk_count)
             ])
-        document_ids.append(doc_id)
-        return doc_id, job_id
+        content_ids.append(content_id)
+        return doc.id, content_id, job_id
 
     app.dependency_overrides[get_db] = override_db
     try:
@@ -80,26 +81,28 @@ def embedding_db(tmp_path):
         app.dependency_overrides.pop(get_db, None)
         if postgres:
             with sessions.begin() as session:
-                session.execute(delete(UploadedDocument).where(UploadedDocument.id.in_(document_ids)))
+                session.execute(delete(UploadedDocument).where(UploadedDocument.content_id.in_(content_ids)))
+                session.execute(delete(DocumentContent).where(DocumentContent.id.in_(content_ids)))
         engine.dispose()
         asyncio.run(async_engine.dispose())
 
 
 def test_interrupted_job_is_visible_can_continue_and_can_cancel(embedding_db, monkeypatch):
     sessions, seed = embedding_db
-    doc_id, job_id = seed(queued=True)
-    pending_id, _ = seed()
+    doc_id, content_id, job_id = seed(queued=True)
+    pending_id, _, _ = seed()
     url = f"/api/v1/documents/{doc_id}"
     publish = Mock(return_value=True)
     monkeypatch.setattr("app.api.v1.document_embeddings.publish_embedding_job", publish)
 
-    interrupted = EmbeddingJobStore(sessions, doc_id, job_id)
-    filename = interrupted.claim()
-    assert filename == "sample.pdf"
-    first, second, third = interrupted.load_batch(-1, 3, filename)
+    interrupted = EmbeddingJobStore(sessions, content_id, job_id)
+    assert interrupted.claim()
+    first, second, third = interrupted.load_batch(-1, 3)
     assert interrupted.save_batch([(first.id, [0.125] * EMBEDDING_DIMENSIONS)], None)
     with sessions.begin() as session:
-        session.get(UploadedDocument, doc_id).embedding_lease_until = utcnow() - timedelta(seconds=1)
+        session.get(DocumentContent, content_id).embedding_lease_until = utcnow() - timedelta(seconds=1)
+        alias = UploadedDocument(content_id=content_id, original_filename="alias.pdf", created_at=utcnow() + timedelta(seconds=1))
+        session.add(alias)
 
     with TestClient(app) as api:
         jobs = {job["document_id"]: job["embedding"] for job in api.get(JOBS_URL).json()["items"]}
@@ -107,21 +110,23 @@ def test_interrupted_job_is_visible_can_continue_and_can_cancel(embedding_db, mo
         assert jobs[doc_id]["status"] == "interrupted"
         assert jobs[doc_id]["embedded_chunks"] == 1
         assert jobs[doc_id]["can_continue"] and jobs[doc_id]["can_cancel"]
+        assert alias.id not in jobs
 
         response = api.post(f"{url}/embeddings/continue")
         assert response.json()["embedding"]["status"] == "queued"
         new_job_id = publish.call_args.args[1]
+        assert publish.call_args.args[0] == content_id
         assert new_job_id != job_id
         assert not interrupted.save_batch([(second.id, [0.25] * EMBEDDING_DIMENSIONS)], None)
 
-        running = EmbeddingJobStore(sessions, doc_id, new_job_id)
-        assert running.claim() == filename
-        assert EmbeddingJobStore(sessions, doc_id, new_job_id).claim() is None
-        assert [chunk.id for chunk in running.load_batch(-1, 3, filename)] == [second.id, third.id]
+        running = EmbeddingJobStore(sessions, content_id, new_job_id)
+        assert running.claim()
+        assert not EmbeddingJobStore(sessions, content_id, new_job_id).claim()
+        assert [chunk.id for chunk in running.load_batch(-1, 3)] == [second.id, third.id]
         assert api.post(f"{url}/embeddings/continue").json()["embedding"]["status"] == "processing"
         publish.assert_called_once()
 
-        cancelled = api.post(f"{url}/embeddings/cancel").json()["embedding"]
+        cancelled = api.post(f"/api/v1/documents/{alias.id}/embeddings/cancel").json()["embedding"]
         assert cancelled["status"] == "cancelled"
         assert cancelled["can_continue"] and not cancelled["can_cancel"]
         assert not running.save_batch([(second.id, [0.25] * EMBEDDING_DIMENSIONS)], None)
@@ -139,7 +144,7 @@ def test_interrupted_job_is_visible_can_continue_and_can_cancel(embedding_db, mo
 
 def test_worker_writes_successes_to_their_rows_and_retries_only_missing_chunks(embedding_db, monkeypatch):
     sessions, seed = embedding_db
-    doc_id, job_id = seed(queued=True)
+    _, content_id, job_id = seed(queued=True)
     monkeypatch.setattr(settings, "EMBEDDING_BATCH_SIZE", 2)
     monkeypatch.setattr(settings, "EMBEDDING_CONCURRENCY", 2)
     monkeypatch.setattr(provider._pacer, "wait", AsyncMock())
@@ -176,13 +181,13 @@ def test_worker_writes_successes_to_their_rows_and_retries_only_missing_chunks(e
     def vectors():
         with sessions() as session:
             return dict(session.execute(
-                select(DocumentChunk.chunk_index, DocumentChunk.embedding).where(DocumentChunk.document_id == doc_id)
+                select(DocumentChunk.chunk_index, DocumentChunk.embedding).where(DocumentChunk.content_id == content_id)
             ).all())
 
-    assert asyncio.run(embed_document(EmbeddingJobStore(sessions, doc_id, job_id), fake_provider)) == "failed"
+    assert asyncio.run(embed_document(EmbeddingJobStore(sessions, content_id, job_id), fake_provider)) == "failed"
     assert peak == 2
     assert sorted(calls) == [
-        "title: Example title | text: Chunk 0", "title: sample.pdf | text: Chunk 1", "title: sample.pdf | text: Chunk 2",
+        "title: Example title | text: Chunk 0", "title: none | text: Chunk 1", "title: none | text: Chunk 2",
     ]
     saved = vectors()
     assert list(saved[0]) == [0.125] * EMBEDDING_DIMENSIONS
@@ -192,12 +197,12 @@ def test_worker_writes_successes_to_their_rows_and_retries_only_missing_chunks(e
     calls.clear()
     resume = True
     with sessions.begin() as session:
-        doc = session.get(UploadedDocument, doc_id)
+        doc = session.get(DocumentContent, content_id)
         assert doc.embedding_error_code == "invalid_vector"
         next_job = reset_embedding_job(doc, "queued")
 
-    assert asyncio.run(embed_document(EmbeddingJobStore(sessions, doc_id, next_job), fake_provider)) == "ready"
-    assert calls == ["title: sample.pdf | text: Chunk 1"]
+    assert asyncio.run(embed_document(EmbeddingJobStore(sessions, content_id, next_job), fake_provider)) == "ready"
+    assert calls == ["title: none | text: Chunk 1"]
     assert list(vectors()[1]) == [0.25] * EMBEDDING_DIMENSIONS
 
 
@@ -221,8 +226,8 @@ async def test_gemini_rate_limit_retries_the_same_chunk_after_retry_after(monkey
 
 def test_dispatch_failure_keeps_parsing_ready_and_empty_document_is_skipped(embedding_db, monkeypatch):
     _, seed = embedding_db
-    doc_id, _ = seed()
-    empty_id, _ = seed(chunk_count=0)
+    doc_id, _, _ = seed()
+    empty_id, _, _ = seed(chunk_count=0)
     monkeypatch.setattr("app.api.v1.document_embeddings.publish_embedding_job", lambda *_: False)
     url = f"/api/v1/documents/{doc_id}"
 

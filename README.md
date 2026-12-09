@@ -153,7 +153,7 @@ Use `LLM_PROVIDER=mock` for Stage 1 development without provider cost. Stage 2 c
 
 ### 3. Prerequisites: Start Redis and apply database migrations
 
-PDF background parsing and embedding generation require **Redis** (Celery broker) and all **PostgreSQL** migrations, including `007_add_chunk_embeddings` with the `vector` extension:
+PDF background parsing and embedding generation require **Redis** (Celery broker) and all **PostgreSQL** migrations, including `007_add_chunk_embeddings` with the `vector` extension and `008_share_document_content`:
 
 ```powershell
 pnpm db:up
@@ -181,6 +181,8 @@ pnpm dev
 The embedding worker uses `GEMINI_API_KEY` to generate one 1,536-dimensional `gemini-embedding-2` vector per chunk. Set `EMBEDDING_REQUESTS_PER_MINUTE` to your Gemini project quota (defaults to `120` per worker); `EMBEDDING_CONCURRENCY` defaults to `8` and `EMBEDDING_BATCH_SIZE` to `32`.
 
 Open **Document Upload → Embedding jobs** to see unfinished jobs, including jobs interrupted by a restart. **Continue** queues only missing vectors. **Cancel** stops the job and preserves its saved vectors. To queue a batch of already-parsed documents, run `pnpm embeddings:backfill --limit 100`.
+
+Identical PDF bytes share one stored file and one processing job, while each upload keeps its own receipt and download name. For an existing deployment, stop the old API and workers before applying revision `008`. Restart with `pnpm dev` and run `pnpm documents:reconcile-storage --queue-pending` to verify original objects and recover pending ingestion. See [document content deduplication](docs/document_content_deduplication.md).
 
 | Interface | URL |
 | --- | --- |

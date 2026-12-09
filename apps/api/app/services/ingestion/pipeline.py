@@ -1,53 +1,41 @@
-from datetime import datetime, timezone
 import logging
 import os
 import tempfile
 from typing import Any, Callable, Dict, Optional
+from uuid import uuid4
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models.document import DocumentChunk, UploadedDocument
-from app.services.embeddings.jobs import reset_embedding_job
+from app.models.document import DocumentChunk, DocumentContent
+from app.services.embeddings.jobs import reset_embedding_job, utcnow
 from app.services.ingestion.chunker import DoclingHybridChunker
 from app.services.ingestion.metadata import extract_document_context
 from app.services.ingestion.parser import DoclingPdfParser
+from app.services.ingestion.state import PROCESSING_LEASE, ingestion_lease_expired
+from app.services.storage.document_files import download_stored_pdf
 from app.services.storage.supabase_s3 import SupabaseS3StorageClient
 
 logger = logging.getLogger(__name__)
 
 
-def _clone_existing_chunks(
-    session: Session,
-    target_doc: UploadedDocument,
-    source_doc: UploadedDocument,
-) -> int:
-    """Reuse existing parsed chunks when an identical SHA-256 PDF was already processed."""
-    source_chunks = (
-        session.execute(
-            select(DocumentChunk)
-            .where(DocumentChunk.document_id == source_doc.id)
-            .order_by(DocumentChunk.chunk_index)
-        )
-        .scalars()
-        .all()
+def _lock_content(session: Session, content_id: str) -> DocumentContent | None:
+    return session.scalar(
+        select(DocumentContent)
+        .where(DocumentContent.id == content_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == target_doc.id))
-    cloned = [
-        DocumentChunk(
-            document_id=target_doc.id,
-            patient_id=target_doc.patient_id,
-            chunk_index=c.chunk_index,
-            page_number=c.page_number,
-            section_heading=c.section_heading,
-            content=c.content,
-            token_count=c.token_count,
-            metadata_json=c.metadata_json,
-        )
-        for c in source_chunks
-    ]
-    session.add_all(cloned)
-    return len(cloned)
+
+
+def _summary(content: DocumentContent, embedding_job_id: str | None = None) -> Dict[str, Any]:
+    return {
+        "content_id": content.id,
+        "ingestion_status": content.ingestion_status,
+        "page_count": content.page_count,
+        "chunk_count": content.chunk_count,
+        "embedding_job_id": embedding_job_id,
+    }
 
 
 def _emit_progress(
@@ -63,73 +51,36 @@ def _emit_progress(
         logger.debug("Progress callback failed for %s (%s%%): %s", stage, progress_pct, exc)
 
 
-def ingest_document_sync(
-    document_id: str,
+def ingest_content_sync(
+    content_id: str,
     session: Session,
     storage: SupabaseS3StorageClient,
     parser: Optional[DoclingPdfParser] = None,
     chunker: Optional[DoclingHybridChunker] = None,
     on_progress: Optional[Callable[[str, int], None]] = None,
+    task_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Download a PDF from Supabase S3, parse with Docling, hybrid-chunk, and store in PostgreSQL."""
-    doc = session.get(UploadedDocument, document_id)
-    if doc is None:
-        raise ValueError(f"UploadedDocument '{document_id}' not found.")
+    """Parse the shared PDF once and persist chunks against its content record."""
+    content = _lock_content(session, content_id)
+    if content is None or (task_id is not None and content.celery_task_id != task_id):
+        session.rollback()
+        return {"content_id": content_id, "skipped": True}
 
-    if doc.ingestion_status == "ready":
-        logger.info("Document %s already ingested; skipping.", document_id)
+    if content.ingestion_status == "ready":
+        job_id = content.embedding_job_id if content.embedding_status == "queued" else None
+        result = _summary(content, job_id)
+        session.commit()
         _emit_progress(on_progress, "ready", 100)
-        return {
-            "document_id": doc.id,
-            "ingestion_status": doc.ingestion_status,
-            "page_count": doc.page_count,
-            "chunk_count": doc.chunk_count,
-            "deduplicated": True,
-            "embedding_job_id": doc.embedding_job_id if doc.embedding_status == "queued" else None,
-        }
+        return result
+    if content.ingestion_status == "processing" and not ingestion_lease_expired(content):
+        session.rollback()
+        return {"content_id": content_id, "skipped": True}
 
-    # Check for SHA-256 deduplication against previously completed documents
-    existing_ready = (
-        session.execute(
-            select(UploadedDocument)
-            .where(
-                UploadedDocument.sha256 == doc.sha256,
-                UploadedDocument.ingestion_status == "ready",
-                UploadedDocument.id != doc.id,
-            )
-            .limit(1)
-        )
-        .scalars()
-        .first()
-    )
-    if existing_ready is not None:
-        cloned_count = _clone_existing_chunks(session, doc, existing_ready)
-        if cloned_count > 0:
-            doc.ingestion_status = "ready"
-            doc.page_count = existing_ready.page_count
-            doc.chunk_count = cloned_count
-            doc.error_message = None
-            doc.processed_at = datetime.now(timezone.utc)
-            embedding_job_id = reset_embedding_job(doc, "queued")
-            session.commit()
-            logger.info(
-                "Deduplicated document %s from %s (%d chunks).",
-                doc.id,
-                existing_ready.id,
-                cloned_count,
-            )
-            _emit_progress(on_progress, "ready", 100)
-            return {
-                "document_id": doc.id,
-                "ingestion_status": doc.ingestion_status,
-                "page_count": doc.page_count,
-                "chunk_count": doc.chunk_count,
-                "deduplicated": True,
-                "embedding_job_id": embedding_job_id,
-            }
-
-    doc.ingestion_status = "processing"
-    doc.error_message = None
+    claim_id = str(uuid4())
+    content.ingestion_status = "processing"
+    content.ingestion_claim_id = claim_id
+    content.ingestion_lease_until = utcnow() + PROCESSING_LEASE
+    content.error_message = None
     session.commit()
 
     active_parser = parser or DoclingPdfParser()
@@ -141,15 +92,11 @@ def ingest_document_sync(
             temp_path = tmp.name
 
         _emit_progress(on_progress, "downloading", 25)
-        storage.download_to_file_sync(doc.object_key, temp_path)
+        download_stored_pdf(storage, content, temp_path)
 
         _emit_progress(on_progress, "parsing", 50)
         dl_doc, page_count = active_parser.parse(temp_path)
-        doc_context = extract_document_context(
-            dl_doc=dl_doc,
-            filename=doc.original_filename,
-            object_key=doc.object_key,
-        )
+        doc_context = extract_document_context(dl_doc)
 
         _emit_progress(on_progress, "chunking", 80)
         if isinstance(active_chunker, DoclingHybridChunker):
@@ -158,11 +105,15 @@ def ingest_document_sync(
             parsed_chunks = active_chunker.chunk(dl_doc)
 
         _emit_progress(on_progress, "storing", 92)
-        session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
+        content = _lock_content(session, content_id)
+        if content is None or content.ingestion_claim_id != claim_id:
+            session.rollback()
+            return {"content_id": content_id, "skipped": True}
+
+        session.execute(delete(DocumentChunk).where(DocumentChunk.content_id == content_id))
         chunk_rows = [
             DocumentChunk(
-                document_id=doc.id,
-                patient_id=doc.patient_id,
+                content_id=content_id,
                 chunk_index=c.chunk_index,
                 page_number=c.page_number,
                 section_heading=c.section_heading,
@@ -174,39 +125,38 @@ def ingest_document_sync(
         ]
         session.add_all(chunk_rows)
 
-        doc.ingestion_status = "ready"
-        doc.page_count = page_count
-        doc.chunk_count = len(chunk_rows)
-        doc.error_message = None
-        doc.processed_at = datetime.now(timezone.utc)
+        content.ingestion_status = "ready"
+        content.ingestion_claim_id = None
+        content.ingestion_lease_until = None
+        content.page_count = page_count
+        content.chunk_count = len(chunk_rows)
+        content.error_message = None
+        content.processed_at = utcnow()
         embedding_job_id = (
-            reset_embedding_job(doc, "queued") if chunk_rows else reset_embedding_job(doc, "skipped", "no_chunks")
+            reset_embedding_job(content, "queued")
+            if chunk_rows else reset_embedding_job(content, "skipped", "no_chunks")
         )
+        result = _summary(content, embedding_job_id)
         session.commit()
         _emit_progress(on_progress, "ready", 100)
 
         logger.info(
             "Ingested document %s: %s pages, %d hybrid chunks stored.",
-            doc.id,
+            content_id,
             page_count,
             len(chunk_rows),
         )
-        return {
-            "document_id": doc.id,
-            "ingestion_status": doc.ingestion_status,
-            "page_count": doc.page_count,
-            "chunk_count": doc.chunk_count,
-            "deduplicated": False,
-            "embedding_job_id": embedding_job_id,
-        }
+        return result
     except Exception as exc:
         session.rollback()
-        failed_doc = session.get(UploadedDocument, document_id)
-        if failed_doc is not None:
-            failed_doc.ingestion_status = "failed"
-            failed_doc.error_message = "Document parsing failed during background ingestion."
-            session.commit()
-        logger.error("Failed to ingest document %s: %s", document_id, exc, exc_info=True)
+        failed_content = _lock_content(session, content_id)
+        if failed_content is not None and failed_content.ingestion_claim_id == claim_id:
+            failed_content.ingestion_status = "failed"
+            failed_content.ingestion_claim_id = None
+            failed_content.ingestion_lease_until = None
+            failed_content.error_message = "Document parsing failed during background ingestion."
+        session.commit()
+        logger.error("Failed to ingest content %s (%s).", content_id, type(exc).__name__)
         raise
     finally:
         if temp_path and os.path.exists(temp_path):

@@ -6,6 +6,7 @@
     "worker": "node scripts/run_py.js -m celery -A app.workers.celery_app.celery_app worker -Q document_ingestion --loglevel=info --pool=solo",
     "worker:embeddings": "node scripts/run_py.js -m celery -A app.workers.celery_app.celery_app worker -Q document_embedding --hostname embeddings@%h --loglevel=info --pool=solo",
     "embeddings:backfill": "node scripts/run_py.js -m app.workers.backfill_embeddings",
+    "documents:reconcile-storage": "node scripts/run_py.js -m app.workers.reconcile_document_storage",
     "test": "node scripts/run_py.js -m pytest -p no:cacheprovider -q",
     "openapi": "node scripts/run_py.js scripts/export_openapi.py",
     "db:migrate": "node scripts/run_py.js -m alembic upgrade head",

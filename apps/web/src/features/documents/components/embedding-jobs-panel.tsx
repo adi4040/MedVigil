@@ -85,7 +85,7 @@ export function EmbeddingJobsPanel({ onJobChange }: { onJobChange: (job: Embeddi
       <CardHeader className="border-b bg-muted/30 pb-4">
         <CardTitle className="text-xl font-bold tracking-tight">Embedding jobs</CardTitle>
         <CardDescription className="text-xs">
-          Continue unfinished jobs to embed only the missing chunks. Cancelling keeps previously saved vectors.
+          Identical PDFs share a job. Continue embeds missing chunks; Cancel stops the shared job and keeps saved vectors.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 p-5 sm:p-6">

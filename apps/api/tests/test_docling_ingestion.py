@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
-from app.models.document import DocumentChunk, UploadedDocument
+from app.models.document import EMBEDDING_DIMENSIONS, DocumentChunk, DocumentContent
 from app.services.ingestion.chunker import DoclingHybridChunker, extract_chunk_record
-from app.services.ingestion.pipeline import ingest_document_sync
+from app.services.ingestion.pipeline import ingest_content_sync
 from app.services.storage import SupabaseS3StorageClient
 
 
@@ -67,10 +67,8 @@ def test_extract_chunk_record_and_hybrid_chunker_wrapper():
     }
 
 
-def test_ingest_document_sync_parses_chunks_and_deduplicates(sync_session):
-    doc1 = UploadedDocument(
-        patient_id="patient-001",
-        original_filename="note.pdf",
+def test_ingest_content_sync_parses_chunks_once_for_repeated_deliveries(sync_session):
+    doc1 = DocumentContent(
         content_type="application/pdf",
         size_bytes=512,
         sha256="abc123",
@@ -107,8 +105,8 @@ def test_ingest_document_sync_parses_chunks_and_deduplicates(sync_session):
     ]
 
     progress_events = []
-    summary1 = ingest_document_sync(
-        document_id=doc1.id,
+    summary1 = ingest_content_sync(
+        content_id=doc1.id,
         session=sync_session,
         storage=storage,
         parser=fake_parser,
@@ -125,48 +123,29 @@ def test_ingest_document_sync_parses_chunks_and_deduplicates(sync_session):
     assert summary1["ingestion_status"] == "ready"
     assert summary1["page_count"] == 3
     assert summary1["chunk_count"] == 2
-    assert summary1["deduplicated"] is False
     assert doc1.embedding_status == "queued"
 
     stored_chunks = sync_session.execute(
-        select(DocumentChunk).where(DocumentChunk.document_id == doc1.id)
+        select(DocumentChunk).where(DocumentChunk.content_id == doc1.id).order_by(DocumentChunk.chunk_index)
     ).scalars().all()
     assert len(stored_chunks) == 2
-    assert stored_chunks[0].patient_id == "patient-001"
     assert stored_chunks[0].section_heading == "History"
 
-    # Second upload with identical SHA-256 should deduplicate without calling S3/Docling
-    doc2 = UploadedDocument(
-        patient_id="patient-002",
-        original_filename="copy.pdf",
-        content_type="application/pdf",
-        size_bytes=512,
-        sha256="abc123",
-        storage_bucket="medv-test",
-        object_key="patients/patient-002/2026/12/2_copy.pdf",
-        ingestion_status="queued",
-    )
-    sync_session.add(doc2)
-    sync_session.commit()
-
-    summary2 = ingest_document_sync(
-        document_id=doc2.id,
+    summary2 = ingest_content_sync(
+        content_id=doc1.id,
         session=sync_session,
         storage=storage,
         parser=fake_parser,
         chunker=fake_chunker,
     )
-    assert summary2["deduplicated"] is True
     assert summary2["chunk_count"] == 2
-    assert doc2.embedding_status == "queued"
-    assert doc2.embedding_job_id != doc1.embedding_job_id
-    assert fake_parser.parse.call_count == 1  # Not re-parsed!
+    assert summary2["embedding_job_id"] == summary1["embedding_job_id"]
+    assert fake_parser.parse.call_count == 1
+    mock_s3.download_file.assert_called_once()
 
 
-def test_ingest_document_sync_marks_failed_on_parser_error(sync_session):
-    doc = UploadedDocument(
-        patient_id="patient-001",
-        original_filename="bad.pdf",
+def test_ingest_content_sync_marks_failed_on_parser_error(sync_session):
+    doc = DocumentContent(
         content_type="application/pdf",
         size_bytes=128,
         sha256="badhash",
@@ -189,14 +168,14 @@ def test_ingest_document_sync_marks_failed_on_parser_error(sync_session):
     failing_parser.parse.side_effect = RuntimeError("internal secret path failure")
 
     with pytest.raises(RuntimeError):
-        ingest_document_sync(
-            document_id=doc.id,
+        ingest_content_sync(
+            content_id=doc.id,
             session=sync_session,
             storage=storage,
             parser=failing_parser,
         )
 
-    refreshed = sync_session.get(UploadedDocument, doc.id)
+    refreshed = sync_session.get(DocumentContent, doc.id)
     assert refreshed is not None
     assert refreshed.ingestion_status == "failed"
     assert refreshed.error_message == "Document parsing failed during background ingestion."
@@ -212,17 +191,16 @@ def test_supabase_sync_and_async_database_url_formatting():
 
 def test_celery_task_runs_in_eager_mode(sync_session):
     from unittest.mock import patch
-    from app.workers.tasks import ingest_uploaded_pdf
+    from app.workers.tasks import ingest_document_content
 
-    doc = UploadedDocument(
-        patient_id="patient-001",
-        original_filename="eager.pdf",
+    doc = DocumentContent(
         content_type="application/pdf",
         size_bytes=64,
         sha256="eagerhash",
         storage_bucket="medv-test",
         object_key="patients/patient-001/2026/12/eager.pdf",
         ingestion_status="queued",
+        celery_task_id="eager-task",
     )
     sync_session.add(doc)
     sync_session.commit()
@@ -262,13 +240,13 @@ def test_celery_task_runs_in_eager_mode(sync_session):
             ],
         ),
     ):
-        res = ingest_uploaded_pdf.apply(args=[doc.id], throw=True)
+        res = ingest_document_content.apply(args=[doc.id], task_id=doc.celery_task_id, throw=True)
         out = res.get()
 
     assert out["ingestion_status"] == "ready"
     assert out["chunk_count"] == 1
     dispatch.assert_called_once()
-    assert sync_session.get(UploadedDocument, doc.id).ingestion_status == "ready"
+    assert sync_session.get(DocumentContent, doc.id).ingestion_status == "ready"
 
 
 def test_chunker_forwards_max_tokens_to_huggingface_tokenizer():
@@ -320,17 +298,16 @@ def test_parser_configures_tableformer_fast_and_disables_ocr():
 def test_worker_marks_failed_on_storage_configuration_error(sync_session):
     from unittest.mock import patch
     from app.services.storage import StorageConfigurationError
-    from app.workers.tasks import ingest_uploaded_pdf
+    from app.workers.tasks import ingest_document_content
 
-    doc = UploadedDocument(
-        patient_id="patient-001",
-        original_filename="setup-fail.pdf",
+    doc = DocumentContent(
         content_type="application/pdf",
         size_bytes=64,
         sha256="setupfailhash",
         storage_bucket="medv-test",
         object_key="uploads/2026/12/setup-fail.pdf",
         ingestion_status="queued",
+        celery_task_id="setup-fail-task",
     )
     sync_session.add(doc)
     sync_session.commit()
@@ -350,9 +327,9 @@ def test_worker_marks_failed_on_storage_configuration_error(sync_session):
         ),
     ):
         with pytest.raises(StorageConfigurationError):
-            ingest_uploaded_pdf.apply(args=[doc.id], throw=True)
+            ingest_document_content.apply(args=[doc.id], task_id=doc.celery_task_id, throw=True)
 
-    refreshed = sync_session.get(UploadedDocument, doc.id)
+    refreshed = sync_session.get(DocumentContent, doc.id, populate_existing=True)
     assert refreshed is not None
     assert refreshed.ingestion_status == "failed"
     assert refreshed.error_message == "Worker storage configuration error."
@@ -360,17 +337,16 @@ def test_worker_marks_failed_on_storage_configuration_error(sync_session):
 
 def test_worker_marks_failed_after_exhausted_retries(sync_session):
     from unittest.mock import patch
-    from app.workers.tasks import ingest_uploaded_pdf
+    from app.workers.tasks import ingest_document_content
 
-    doc = UploadedDocument(
-        patient_id="patient-001",
-        original_filename="exhausted.pdf",
+    doc = DocumentContent(
         content_type="application/pdf",
         size_bytes=64,
         sha256="exhaustedhash",
         storage_bucket="medv-test",
         object_key="uploads/2026/12/exhausted.pdf",
         ingestion_status="queued",
+        celery_task_id="exhausted-task",
     )
     sync_session.add(doc)
     sync_session.commit()
@@ -388,15 +364,15 @@ def test_worker_marks_failed_after_exhausted_retries(sync_session):
         patch("app.workers.tasks.get_sync_session_factory", return_value=lambda: _SessionCtx()),
         patch("app.workers.tasks.get_supabase_s3_client", return_value=mock_storage),
         patch(
-            "app.workers.tasks.ingest_document_sync",
+            "app.workers.tasks.ingest_content_sync",
             side_effect=RuntimeError("Persistent parse error"),
         ),
-        patch.object(ingest_uploaded_pdf, "max_retries", 0),
+        patch.object(ingest_document_content, "max_retries", 0),
     ):
         with pytest.raises(RuntimeError, match="Persistent parse error"):
-            ingest_uploaded_pdf.apply(args=[doc.id], throw=True)
+            ingest_document_content.apply(args=[doc.id], task_id=doc.celery_task_id, throw=True)
 
-    refreshed = sync_session.get(UploadedDocument, doc.id)
+    refreshed = sync_session.get(DocumentContent, doc.id, populate_existing=True)
     assert refreshed is not None
     assert refreshed.ingestion_status == "failed"
     assert refreshed.error_message == "Document parsing failed after maximum background retries."
@@ -482,13 +458,11 @@ def test_chunker_prepends_document_context_and_populates_metadata():
     assert rec.token_count >= 10
 
 
-def test_ingest_document_sync_attaches_document_context_to_chunks(sync_session):
+def test_shared_chunk_context_does_not_include_upload_filename(sync_session):
     from types import SimpleNamespace
     from app.models.document import DocumentChunk
 
-    doc = UploadedDocument(
-        patient_id="patient-ctx",
-        original_filename="neurontin_label.pdf",
+    doc = DocumentContent(
         content_type="application/pdf",
         size_bytes=128,
         sha256="ctxhash123",
@@ -531,8 +505,8 @@ def test_ingest_document_sync_attaches_document_context_to_chunks(sync_session):
     mock_s3.download_file.side_effect = _fake_download
     storage = SupabaseS3StorageClient(bucket="medv-test", s3_client=mock_s3)
 
-    out = ingest_document_sync(
-        document_id=doc.id,
+    out = ingest_content_sync(
+        content_id=doc.id,
         session=sync_session,
         storage=storage,
         parser=fake_parser,
@@ -544,11 +518,34 @@ def test_ingest_document_sync_attaches_document_context_to_chunks(sync_session):
 
     stored = (
         sync_session.query(DocumentChunk)
-        .filter(DocumentChunk.document_id == doc.id)
+        .filter(DocumentChunk.content_id == doc.id)
         .one()
     )
     assert stored.content.startswith("[Drug: NEURONTIN (gabapentin) |")
     assert "Hemodialysis patients should receive supplemental doses." in stored.content
     assert stored.metadata_json["drug_name"] == "NEURONTIN (gabapentin)"
     assert stored.metadata_json["section"] == "2.3 Dosage in Renal Impairment"
-    assert stored.metadata_json["source"] == "neurontin_label.pdf"
+    assert stored.metadata_json["source"] is None
+    assert "Source:" not in stored.content
+
+
+def test_ready_content_replay_keeps_original_chunk_and_vector(sync_session):
+    content = DocumentContent(
+        size_bytes=512, sha256="reusehash123", storage_bucket="medv-test", object_key="original.pdf",
+        ingestion_status="ready", embedding_status="ready", page_count=2, chunk_count=1,
+    )
+    chunk = DocumentChunk(
+        document_content=content, chunk_index=0, content="Renal dosing chunk", embedding=[0.125] * EMBEDDING_DIMENSIONS,
+    )
+    sync_session.add(chunk)
+    sync_session.commit()
+
+    storage, parser = MagicMock(), MagicMock()
+    summary = ingest_content_sync(content.id, sync_session, storage, parser=parser)
+
+    storage.download_to_file_sync.assert_not_called()
+    parser.parse.assert_not_called()
+    assert summary["embedding_job_id"] is None
+    saved = sync_session.execute(select(DocumentChunk.id, DocumentChunk.embedding)).one()
+    assert saved.id == chunk.id
+    assert list(saved.embedding) == [0.125] * EMBEDDING_DIMENSIONS

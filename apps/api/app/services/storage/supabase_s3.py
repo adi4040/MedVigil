@@ -1,16 +1,19 @@
-import asyncio
-from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 import re
-from typing import Any, Dict, Optional
-import uuid
+from typing import Any, Optional
+
+from botocore.exceptions import ClientError
 
 from app.core.config import settings
 
 
 class StorageConfigurationError(RuntimeError):
     """Raised when required Supabase S3 storage configuration is missing."""
+
+
+class StoredPdfMissing(FileNotFoundError):
+    """The registered S3 object does not exist."""
 
 
 class PdfValidationError(ValueError):
@@ -22,7 +25,6 @@ class PdfValidationError(ValueError):
 
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
-_SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _ALLOWED_CONTENT_TYPES = {
     "application/pdf",
     "application/x-pdf",
@@ -73,16 +75,8 @@ def validate_pdf_bytes(
     return sanitize_pdf_filename(raw_name)
 
 
-def build_object_key(safe_filename: str, patient_id: Optional[str] = None) -> str:
-    """Generate a collision-free S3 object key scoped by date and optional patient_id."""
-    now = datetime.now(timezone.utc)
-    prefix = f"{now:%Y}/{now:%m}"
-    unique_name = f"{uuid.uuid4().hex}_{safe_filename}"
-
-    if patient_id and patient_id.strip():
-        safe_pid = _SAFE_SEGMENT_RE.sub("_", patient_id.strip()).strip("_") or "unknown"
-        return f"patients/{safe_pid[:64]}/{prefix}/{unique_name}"
-    return f"uploads/{prefix}/{unique_name}"
+def _missing_key(exc: ClientError) -> bool:
+    return str(exc.response.get("Error", {}).get("Code")) in {"404", "NoSuchKey", "NotFound"}
 
 
 class SupabaseS3StorageClient:
@@ -128,70 +122,58 @@ class SupabaseS3StorageClient:
             config=Config(
                 signature_version="s3v4",
                 s3={"addressing_style": "path"},
+                connect_timeout=5,
+                read_timeout=30,
+                retries={"mode": "standard", "total_max_attempts": 3},
             ),
         )
 
-    async def upload_pdf(
-        self,
-        *,
-        data: bytes,
-        filename: Optional[str],
-        content_type: Optional[str] = "application/pdf",
-        patient_id: Optional[str] = None,
-        max_bytes: Optional[int] = None,
-    ) -> Dict[str, Any]:
-        """Validate and upload PDF bytes to Supabase S3 without blocking the event loop."""
-        limit = max_bytes if max_bytes is not None else settings.PDF_MAX_UPLOAD_BYTES
-        safe_filename = validate_pdf_bytes(data, filename, content_type, limit)
-        object_key = build_object_key(safe_filename, patient_id=patient_id)
-        sha256_hex = hashlib.sha256(data).hexdigest()
+    def pdf_exists(self, bucket: str, object_key: str, sha256: str, size: int) -> bool:
+        try:
+            info = self._s3.head_object(Bucket=bucket, Key=object_key)
+        except ClientError as exc:
+            if _missing_key(exc):
+                return False
+            raise
+        if info.get("ContentLength") != size:
+            return False
+        stored_hash = (info.get("Metadata") or {}).get("sha256")
+        if stored_hash:
+            return stored_hash == sha256
+        # Older objects may not have custom S3 metadata. Verify the bytes before reusing them.
+        try:
+            return hashlib.sha256(self.read_pdf(bucket, object_key)).hexdigest() == sha256
+        except StoredPdfMissing:
+            return False
 
-        metadata = {"sha256": sha256_hex}
-        if patient_id and patient_id.strip():
-            metadata["patient_id"] = patient_id.strip()[:64]
-
-        response = await asyncio.to_thread(
-            self._s3.put_object,
-            Bucket=self.bucket,
+    def put_pdf(self, bucket: str, object_key: str, data: bytes, sha256: str) -> None:
+        self._s3.put_object(
+            Bucket=bucket,
             Key=object_key,
             Body=data,
             ContentType="application/pdf",
-            Metadata=metadata,
+            Metadata={"sha256": sha256},
         )
 
-        raw_etag = response.get("ETag") if isinstance(response, dict) else None
-        etag = raw_etag.strip('"') if isinstance(raw_etag, str) else None
+    def read_pdf(self, bucket: str, object_key: str) -> bytes:
+        try:
+            body = self._s3.get_object(Bucket=bucket, Key=object_key)["Body"]
+        except ClientError as exc:
+            if _missing_key(exc):
+                raise StoredPdfMissing from None
+            raise
+        try:
+            return body.read()
+        finally:
+            body.close()
 
-        return {
-            "bucket": self.bucket,
-            "object_key": object_key,
-            "original_filename": safe_filename,
-            "content_type": "application/pdf",
-            "size_bytes": len(data),
-            "sha256": sha256_hex,
-            "etag": etag,
-        }
-
-    async def create_presigned_download_url(
-        self,
-        object_key: str,
-        expires_in: int = 300,
-    ) -> str:
-        """Generate a short-lived presigned GET URL for a stored PDF object."""
-        return await asyncio.to_thread(
-            self._s3.generate_presigned_url,
-            "get_object",
-            Params={"Bucket": self.bucket, "Key": object_key},
-            ExpiresIn=expires_in,
-        )
-
-    def download_to_file_sync(self, object_key: str, destination_path: str) -> None:
-        """Synchronously download an S3 object to a local file path (for Celery workers)."""
-        self._s3.download_file(self.bucket, object_key, destination_path)
-
-    async def download_to_file(self, object_key: str, destination_path: str) -> None:
-        """Asynchronously download an S3 object to a local file path."""
-        await asyncio.to_thread(self.download_to_file_sync, object_key, destination_path)
+    def download_to_file_sync(self, bucket: str, object_key: str, destination_path: str) -> None:
+        try:
+            self._s3.download_file(bucket, object_key, destination_path)
+        except ClientError as exc:
+            if _missing_key(exc):
+                raise StoredPdfMissing from None
+            raise
 
 
 def get_supabase_s3_client() -> SupabaseS3StorageClient:

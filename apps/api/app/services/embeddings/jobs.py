@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from sqlalchemy import func, or_, select, update
 
-from app.models.document import DocumentChunk, UploadedDocument
+from app.models.document import DocumentChunk, DocumentContent
 from app.schemas.documents import DocumentEmbeddingProgress
 
 
@@ -26,17 +26,17 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def lease_expired(doc: UploadedDocument) -> bool:
+def lease_expired(doc: DocumentContent) -> bool:
     deadline = doc.embedding_lease_until
     # SQLite returns naive timestamps in tests; job timestamps are always stored in UTC.
     return deadline is None or deadline.replace(tzinfo=deadline.tzinfo or timezone.utc) <= utcnow()
 
 
 def expired_lease_clause(now: datetime):
-    return or_(UploadedDocument.embedding_lease_until.is_(None), UploadedDocument.embedding_lease_until <= now)
+    return or_(DocumentContent.embedding_lease_until.is_(None), DocumentContent.embedding_lease_until <= now)
 
 
-def reset_embedding_job(doc: UploadedDocument, status: str, error_code: str | None = None) -> str | None:
+def reset_embedding_job(doc: DocumentContent, status: str, error_code: str | None = None) -> str | None:
     """Set a fresh state and fence all deliveries from the previous job."""
     doc.embedding_status = status
     doc.embedding_error_code = error_code
@@ -47,26 +47,26 @@ def reset_embedding_job(doc: UploadedDocument, status: str, error_code: str | No
     return doc.embedding_job_id
 
 
-def missing_chunks(document_id):
+def missing_chunks(content_id):
     return select(DocumentChunk.id).where(
-        DocumentChunk.document_id == document_id,
+        DocumentChunk.content_id == content_id,
         DocumentChunk.embedding.is_(None),
     ).exists()
 
 
-def chunk_counts(document_ids: list[str]):
+def chunk_counts(content_ids: list[str]):
     return (
         select(
-            DocumentChunk.document_id,
+            DocumentChunk.content_id,
             func.count().label("total"),
             func.count().filter(DocumentChunk.embedding.is_not(None)).label("embedded"),
         )
-        .where(DocumentChunk.document_id.in_(document_ids))
-        .group_by(DocumentChunk.document_id)
+        .where(DocumentChunk.content_id.in_(content_ids))
+        .group_by(DocumentChunk.content_id)
     )
 
 
-def embedding_progress(doc: UploadedDocument, total: int, embedded: int) -> DocumentEmbeddingProgress:
+def embedding_progress(doc: DocumentContent, total: int, embedded: int) -> DocumentEmbeddingProgress:
     state = doc.embedding_status
     error = doc.embedding_error_code
     parsed = doc.ingestion_status == "ready"
@@ -89,13 +89,13 @@ def embedding_progress(doc: UploadedDocument, total: int, embedded: int) -> Docu
     )
 
 
-def record_dispatch_failure(document_id: str, job_id: str):
+def record_dispatch_failure(content_id: str, job_id: str):
     return (
-        update(UploadedDocument)
+        update(DocumentContent)
         .where(
-            UploadedDocument.id == document_id,
-            UploadedDocument.embedding_job_id == job_id,
-            UploadedDocument.embedding_status == "queued",
+            DocumentContent.id == content_id,
+            DocumentContent.embedding_job_id == job_id,
+            DocumentContent.embedding_status == "queued",
         )
         .values(embedding_status="failed", embedding_error_code="queue_unavailable", embedding_updated_at=utcnow())
     )

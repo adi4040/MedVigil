@@ -2,28 +2,31 @@ import asyncio
 import logging
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import select, update
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.document_embeddings import read_embedding_progress, router as embeddings_router
 from app.core.config import settings
 from app.db.session import get_db
-from app.models.document import DocumentChunk, UploadedDocument
+from app.models.document import DocumentChunk, DocumentContent, UploadedDocument
 from app.schemas.documents import (
     DocumentChunkOut,
+    DocumentDownloadResponse,
     DocumentStatusResponse,
     PdfUploadResponse,
-    PresignedUrlResponse,
 )
+from app.services.ingestion.state import release_unpublished_ingestion, reserve_ingestion
 from app.services.storage import (
     PdfValidationError,
     StorageConfigurationError,
     SupabaseS3StorageClient,
     get_supabase_s3_client,
 )
+from app.services.storage.document_files import read_stored_pdf, register_upload
+from app.services.storage.supabase_s3 import StoredPdfMissing, sanitize_pdf_filename, validate_pdf_bytes
 from app.workers.celery_app import celery_app
-from app.workers.tasks import ingest_uploaded_pdf
+from app.workers.tasks import publish_ingestion_job
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +45,36 @@ def _get_storage_client_or_503() -> SupabaseS3StorageClient:
         )
 
 
-def _enqueue_ingestion_task(document_id: str) -> str:
-    """Publish PDF ingestion task to Redis via Celery and return task ID."""
-    async_result = ingest_uploaded_pdf.delay(document_id)
-    return str(async_result.id)
+async def _get_upload_with_content(db: AsyncSession, document_id: str) -> tuple[UploadedDocument, DocumentContent]:
+    row = (await db.execute(
+        select(UploadedDocument, DocumentContent)
+        .join(DocumentContent, DocumentContent.id == UploadedDocument.content_id)
+        .where(UploadedDocument.id == document_id)
+    )).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    return row[0], row[1]
+
+
+def _chunk_for_upload(chunk: DocumentChunk, filename: str) -> DocumentChunkOut:
+    metadata = dict(chunk.metadata_json) if isinstance(chunk.metadata_json, dict) else {}
+    text = chunk.content
+    # Legacy chunks contain a generated Source field in their prefix. Hide it in the
+    # response while preserving the stored text and any vectors based on it.
+    header, sep, body = text.partition("\n\n")
+    if metadata.get("source") and sep and header.startswith("[") and header.endswith("]"):
+        fields = [field for field in header[1:-1].split(" | ") if not field.startswith("Source: ")]
+        text = f"[{' | '.join(fields)}]{sep}{body}" if fields else body
+    metadata["source"] = filename
+    return DocumentChunkOut(
+        id=chunk.id,
+        chunk_index=chunk.chunk_index,
+        page_number=chunk.page_number,
+        section_heading=chunk.section_heading,
+        content=text,
+        token_count=chunk.token_count,
+        metadata_json=metadata,
+    )
 
 
 _DEFAULT_STAGE_PROGRESS = {
@@ -75,10 +104,9 @@ def _read_celery_progress(task_id: str) -> Optional[tuple[str, int]]:
     "/upload",
     response_model=PdfUploadResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Upload Clinical PDF to Supabase S3 & Queue Docling Ingestion",
+    summary="Register a clinical PDF upload",
     description=(
-        "Validates a PDF file, uploads it to Supabase S3 storage, persists metadata in "
-        "Supabase PostgreSQL, and publishes a Celery task to Redis for Docling hybrid chunking."
+        "Registers an upload receipt, reusing stored PDF bytes, chunks, and embeddings by SHA-256."
     ),
 )
 async def upload_pdf_document(
@@ -87,19 +115,12 @@ async def upload_pdf_document(
     db: AsyncSession = Depends(get_db),
     storage: SupabaseS3StorageClient = Depends(_get_storage_client_or_503),
 ) -> PdfUploadResponse:
-    """Upload a PDF document to Supabase S3, persist metadata, and queue Celery parsing."""
     max_bytes = settings.PDF_MAX_UPLOAD_BYTES
     raw_bytes = await file.read(max_bytes + 1)
     clean_patient_id = patient_id.strip() if patient_id and patient_id.strip() else None
 
     try:
-        uploaded = await storage.upload_pdf(
-            data=raw_bytes,
-            filename=file.filename,
-            content_type=file.content_type,
-            patient_id=clean_patient_id,
-            max_bytes=max_bytes,
-        )
+        filename = validate_pdf_bytes(raw_bytes, file.filename, file.content_type, max_bytes)
     except PdfValidationError as exc:
         raise HTTPException(
             status_code=(
@@ -109,68 +130,37 @@ async def upload_pdf_document(
             ),
             detail=str(exc),
         )
+    try:
+        doc, content, reused = await register_upload(db, storage, raw_bytes, filename, clean_patient_id)
+        task_id = reserve_ingestion(content, retry_failed=True)
+        await db.commit()
     except Exception as exc:
-        logger.error("Supabase S3 PDF upload failed: %s", exc, exc_info=True)
+        await db.rollback()
+        logger.error("PDF registration failed (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to store PDF document in object storage.",
         )
 
-    doc = UploadedDocument(
-        patient_id=clean_patient_id,
-        original_filename=uploaded["original_filename"],
-        content_type=uploaded["content_type"],
-        size_bytes=uploaded["size_bytes"],
-        sha256=uploaded["sha256"],
-        storage_bucket=uploaded["bucket"],
-        object_key=uploaded["object_key"],
-        ingestion_status="pending",
-    )
-    db.add(doc)
-    await db.commit()
-    await db.refresh(doc)
-
-    # Publish Celery task to Redis after DB commit so the worker can read the committed row.
-    # Update ingestion_status conditionally so we never overwrite processing/ready/failed written by a fast worker.
-    try:
-        task_id = await asyncio.to_thread(_enqueue_ingestion_task, doc.id)
-        await db.execute(
-            update(UploadedDocument)
-            .where(
-                UploadedDocument.id == doc.id,
-                UploadedDocument.ingestion_status == "pending",
-            )
-            .values(ingestion_status="queued", celery_task_id=task_id)
-        )
-        await db.execute(
-            update(UploadedDocument)
-            .where(
-                UploadedDocument.id == doc.id,
-                UploadedDocument.celery_task_id.is_(None),
-            )
-            .values(celery_task_id=task_id)
-        )
-        await db.commit()
-        db.expire(doc)
-        await db.refresh(doc)
-    except Exception as exc:
-        logger.warning(
-            "Uploaded document %s to S3/DB, but failed to publish Celery task to Redis: %s",
-            doc.id,
-            exc,
-        )
+    if task_id:
+        try:
+            await asyncio.to_thread(publish_ingestion_job, content.id, task_id)
+        except Exception as exc:
+            logger.warning("Could not queue content %s (%s).", content.id, type(exc).__name__)
+            await db.execute(release_unpublished_ingestion(content.id, task_id))
+            await db.commit()
+        await db.refresh(content)
 
     return PdfUploadResponse(
         document_id=doc.id,
         patient_id=doc.patient_id,
         filename=doc.original_filename,
-        content_type=doc.content_type,
-        size_bytes=doc.size_bytes,
-        sha256=doc.sha256,
-        bucket=doc.storage_bucket,
-        object_key=doc.object_key,
-        celery_task_id=doc.celery_task_id,
-        ingestion_status=doc.ingestion_status,
+        content_type=content.content_type,
+        size_bytes=content.size_bytes,
+        sha256=content.sha256,
+        reused_content=reused,
+        celery_task_id=content.celery_task_id,
+        ingestion_status=content.ingestion_status,
         uploaded_at=doc.created_at,
     )
 
@@ -187,41 +177,25 @@ async def get_document_status(
     db: AsyncSession = Depends(get_db),
 ) -> DocumentStatusResponse:
     """Return ingestion progress and stored Docling hybrid chunks for a document."""
-    doc = await db.get(UploadedDocument, document_id)
-    if doc is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found.",
-        )
+    doc, content = await _get_upload_with_content(db, document_id)
 
     chunk_items: Optional[List[DocumentChunkOut]] = None
     if include_chunks:
         rows = (
             await db.execute(
                 select(DocumentChunk)
-                .where(DocumentChunk.document_id == doc.id)
+                .where(DocumentChunk.content_id == content.id)
                 .order_by(DocumentChunk.chunk_index)
             )
         ).scalars().all()
-        chunk_items = [
-            DocumentChunkOut(
-                id=c.id,
-                chunk_index=c.chunk_index,
-                page_number=c.page_number,
-                section_heading=c.section_heading,
-                content=c.content,
-                token_count=c.token_count,
-                metadata_json=c.metadata_json,
-            )
-            for c in rows
-        ]
+        chunk_items = [_chunk_for_upload(c, doc.original_filename) for c in rows]
 
     ingestion_stage, progress_pct = _DEFAULT_STAGE_PROGRESS.get(
-        doc.ingestion_status,
-        (doc.ingestion_status, 0),
+        content.ingestion_status,
+        (content.ingestion_status, 0),
     )
-    if doc.ingestion_status == "processing" and doc.celery_task_id:
-        celery_progress = await asyncio.to_thread(_read_celery_progress, doc.celery_task_id)
+    if content.ingestion_status == "processing" and content.celery_task_id:
+        celery_progress = await asyncio.to_thread(_read_celery_progress, content.celery_task_id)
         if celery_progress is not None:
             ingestion_stage, progress_pct = celery_progress
 
@@ -229,62 +203,63 @@ async def get_document_status(
         document_id=doc.id,
         patient_id=doc.patient_id,
         filename=doc.original_filename,
-        size_bytes=doc.size_bytes,
-        sha256=doc.sha256,
-        bucket=doc.storage_bucket,
-        object_key=doc.object_key,
-        celery_task_id=doc.celery_task_id,
-        ingestion_status=doc.ingestion_status,
+        size_bytes=content.size_bytes,
+        sha256=content.sha256,
+        celery_task_id=content.celery_task_id,
+        ingestion_status=content.ingestion_status,
         ingestion_stage=ingestion_stage,
         progress_pct=progress_pct,
-        page_count=doc.page_count,
-        chunk_count=doc.chunk_count,
-        error_message=doc.error_message,
+        page_count=content.page_count,
+        chunk_count=content.chunk_count,
+        error_message=content.error_message,
         uploaded_at=doc.created_at,
-        processed_at=doc.processed_at,
-        embedding=await read_embedding_progress(db, doc),
+        processed_at=content.processed_at,
+        embedding=await read_embedding_progress(db, content),
         chunks=chunk_items,
     )
 
 
 @router.get(
     "/{document_id}/download-url",
-    response_model=PresignedUrlResponse,
-    summary="Generate Presigned PDF Download URL",
-    description="Generates a short-lived presigned URL to download an uploaded PDF from Supabase S3.",
+    response_model=DocumentDownloadResponse,
+    summary="Get the upload's PDF download path",
 )
 async def get_pdf_download_url(
     document_id: str,
-    expires_in: int = Query(default=300, ge=30, le=3600),
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> DocumentDownloadResponse:
+    doc, _ = await _get_upload_with_content(db, document_id)
+    return DocumentDownloadResponse(
+        document_id=doc.id,
+        url=request.url_for("download_document_pdf", document_id=doc.id).path,
+    )
+
+
+@router.get(
+    "/{document_id}/download",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}},
+    summary="Download the shared PDF using this upload's filename",
+)
+async def download_document_pdf(
+    document_id: str,
     db: AsyncSession = Depends(get_db),
     storage: SupabaseS3StorageClient = Depends(_get_storage_client_or_503),
-) -> PresignedUrlResponse:
-    """Create a short-lived presigned URL for an uploaded PDF document."""
-    result = await db.execute(
-        select(UploadedDocument).where(UploadedDocument.id == document_id)
-    )
-    doc = result.scalar_one_or_none()
-    if doc is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found.",
-        )
-
+) -> Response:
+    doc, content = await _get_upload_with_content(db, document_id)
     try:
-        url = await storage.create_presigned_download_url(
-            object_key=doc.object_key,
-            expires_in=expires_in,
-        )
+        pdf = await asyncio.to_thread(read_stored_pdf, storage, content)
+    except StoredPdfMissing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored PDF could not be found.") from None
     except Exception as exc:
-        logger.error("Failed to generate presigned URL for %s: %s", document_id, exc, exc_info=True)
+        logger.error("Failed to read PDF for upload %s (%s).", document_id, type(exc).__name__)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate document download URL.",
-        )
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to retrieve stored PDF.",
+        ) from None
 
-    return PresignedUrlResponse(
-        document_id=doc.id,
-        object_key=doc.object_key,
-        url=url,
-        expires_in_seconds=expires_in,
+    filename = sanitize_pdf_filename(doc.original_filename)
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "private, no-store"},
     )

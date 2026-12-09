@@ -91,8 +91,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload Clinical PDF to Supabase S3 & Queue Docling Ingestion
-         * @description Validates a PDF file, uploads it to Supabase S3 storage, persists metadata in Supabase PostgreSQL, and publishes a Celery task to Redis for Docling hybrid chunking.
+         * Register a clinical PDF upload
+         * @description Registers an upload receipt, reusing stored PDF bytes, chunks, and embeddings by SHA-256.
          */
         post: operations["upload_pdf_document_api_v1_documents_upload_post"];
         delete?: never;
@@ -121,6 +121,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the shared PDF using this upload's filename */
+        get: operations["download_document_pdf_api_v1_documents__document_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/download-url": {
         parameters: {
             query?: never;
@@ -128,10 +145,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Generate Presigned PDF Download URL
-         * @description Generates a short-lived presigned URL to download an uploaded PDF from Supabase S3.
-         */
+        /** Get the upload's PDF download path */
         get: operations["get_pdf_download_url_api_v1_documents__document_id__download_url_get"];
         put?: never;
         post?: never;
@@ -361,6 +375,22 @@ export interface components {
              */
             token_count: number;
         };
+        /**
+         * DocumentDownloadResponse
+         * @description Application download path scoped to an upload receipt.
+         */
+        DocumentDownloadResponse: {
+            /**
+             * Document Id
+             * @description Unique uploaded document UUID.
+             */
+            document_id: string;
+            /**
+             * Url
+             * @description Relative application download URL.
+             */
+            url: string;
+        };
         /** DocumentEmbeddingJob */
         DocumentEmbeddingJob: {
             /** Document Id */
@@ -404,11 +434,6 @@ export interface components {
          */
         DocumentStatusResponse: {
             /**
-             * Bucket
-             * @description Supabase S3 bucket name.
-             */
-            bucket: string;
-            /**
              * Celery Task Id
              * @description Queued Celery task ID.
              */
@@ -449,11 +474,6 @@ export interface components {
              * @description pending, queued, processing, ready, or failed.
              */
             ingestion_status: string;
-            /**
-             * Object Key
-             * @description Object key in Supabase S3.
-             */
-            object_key: string;
             /**
              * Page Count
              * @description Parsed PDF page count.
@@ -499,14 +519,9 @@ export interface components {
         };
         /**
          * PdfUploadResponse
-         * @description Metadata returned after uploading a PDF to Supabase S3 and queuing parsing.
+         * @description Receipt for an upload that resolves to shared PDF content.
          */
         PdfUploadResponse: {
-            /**
-             * Bucket
-             * @description Supabase S3 bucket name.
-             */
-            bucket: string;
             /**
              * Celery Task Id
              * @description Celery task ID queued in Redis for Docling parsing.
@@ -534,15 +549,15 @@ export interface components {
              */
             ingestion_status: string;
             /**
-             * Object Key
-             * @description Object key in Supabase S3.
-             */
-            object_key: string;
-            /**
              * Patient Id
              * @description Optional patient identifier.
              */
             patient_id?: string | null;
+            /**
+             * Reused Content
+             * @description Whether the PDF was already present in storage.
+             */
+            reused_content: boolean;
             /**
              * Sha256
              * @description SHA-256 hex digest of file contents.
@@ -559,32 +574,6 @@ export interface components {
              * @description UTC timestamp when stored.
              */
             uploaded_at: string;
-        };
-        /**
-         * PresignedUrlResponse
-         * @description Short-lived presigned URL for retrieving a stored PDF.
-         */
-        PresignedUrlResponse: {
-            /**
-             * Document Id
-             * @description Unique uploaded document UUID.
-             */
-            document_id: string;
-            /**
-             * Expires In Seconds
-             * @description URL expiration duration in seconds.
-             */
-            expires_in_seconds: number;
-            /**
-             * Object Key
-             * @description Object key in Supabase S3.
-             */
-            object_key: string;
-            /**
-             * Url
-             * @description Time-limited presigned download URL.
-             */
-            url: string;
         };
         /**
          * RenalAuditReport
@@ -855,11 +844,9 @@ export interface operations {
             };
         };
     };
-    get_pdf_download_url_api_v1_documents__document_id__download_url_get: {
+    download_document_pdf_api_v1_documents__document_id__download_get: {
         parameters: {
-            query?: {
-                expires_in?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 document_id: string;
@@ -874,7 +861,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PresignedUrlResponse"];
+                    "application/pdf": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pdf_download_url_api_v1_documents__document_id__download_url_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDownloadResponse"];
                 };
             };
             /** @description Validation Error */

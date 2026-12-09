@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class PdfUploadResponse(BaseModel):
-    """Metadata returned after uploading a PDF to Supabase S3 and queuing parsing."""
+    """Receipt for an upload that resolves to shared PDF content."""
 
     document_id: str = Field(..., description="Unique uploaded document UUID.")
     patient_id: Optional[str] = Field(default=None, description="Optional patient identifier.")
@@ -12,8 +12,7 @@ class PdfUploadResponse(BaseModel):
     content_type: str = Field(..., description="MIME content type.")
     size_bytes: int = Field(..., description="Uploaded file size in bytes.")
     sha256: str = Field(..., description="SHA-256 hex digest of file contents.")
-    bucket: str = Field(..., description="Supabase S3 bucket name.")
-    object_key: str = Field(..., description="Object key in Supabase S3.")
+    reused_content: bool = Field(..., description="Whether the PDF was already present in storage.")
     celery_task_id: Optional[str] = Field(
         default=None,
         description="Celery task ID queued in Redis for Docling parsing.",
@@ -73,8 +72,6 @@ class DocumentStatusResponse(BaseModel):
     filename: str = Field(..., description="Sanitized PDF filename.")
     size_bytes: int = Field(..., description="Uploaded file size in bytes.")
     sha256: str = Field(..., description="SHA-256 hex digest.")
-    bucket: str = Field(..., description="Supabase S3 bucket name.")
-    object_key: str = Field(..., description="Object key in Supabase S3.")
     celery_task_id: Optional[str] = Field(default=None, description="Queued Celery task ID.")
     ingestion_status: str = Field(..., description="pending, queued, processing, ready, or failed.")
     ingestion_stage: Optional[str] = Field(
@@ -102,10 +99,8 @@ class DocumentStatusResponse(BaseModel):
     )
 
 
-class PresignedUrlResponse(BaseModel):
-    """Short-lived presigned URL for retrieving a stored PDF."""
+class DocumentDownloadResponse(BaseModel):
+    """Application download path scoped to an upload receipt."""
 
     document_id: str = Field(..., description="Unique uploaded document UUID.")
-    object_key: str = Field(..., description="Object key in Supabase S3.")
-    url: str = Field(..., description="Time-limited presigned download URL.")
-    expires_in_seconds: int = Field(..., description="URL expiration duration in seconds.")
+    url: str = Field(..., description="Relative application download URL.")

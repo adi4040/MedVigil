@@ -5,7 +5,7 @@ import argparse
 from sqlalchemy import and_, or_, select
 
 from app.db.session import get_sync_session_factory
-from app.models.document import UploadedDocument
+from app.models.document import DocumentContent, UploadedDocument
 from app.services.embeddings.jobs import (
     RUNNING_STATES,
     expired_lease_clause,
@@ -31,20 +31,22 @@ def main() -> None:
     for _ in range(1 if args.document_id else args.limit):
         with sessions.begin() as session:
             scope = (
-                UploadedDocument.id == args.document_id if args.document_id else or_(
-                    UploadedDocument.embedding_status == "pending",
-                    and_(UploadedDocument.embedding_status.in_(RUNNING_STATES), expired_lease_clause(utcnow())),
+                DocumentContent.id == select(UploadedDocument.content_id).where(
+                    UploadedDocument.id == args.document_id
+                ).scalar_subquery() if args.document_id else or_(
+                    DocumentContent.embedding_status == "pending",
+                    and_(DocumentContent.embedding_status.in_(RUNNING_STATES), expired_lease_clause(utcnow())),
                 )
             )
             doc = session.scalar(
-                select(UploadedDocument)
+                select(DocumentContent)
                 .where(
                     scope,
-                    UploadedDocument.id > cursor,
-                    UploadedDocument.ingestion_status == "ready",
-                    missing_chunks(UploadedDocument.id),
+                    DocumentContent.id > cursor,
+                    DocumentContent.ingestion_status == "ready",
+                    missing_chunks(DocumentContent.id),
                 )
-                .order_by(UploadedDocument.id)
+                .order_by(DocumentContent.id)
                 .limit(1)
                 .with_for_update(skip_locked=True)
             )
