@@ -164,11 +164,25 @@ Evaluated with `evaluation/retrieval.py` (`LlamaIndex` ID-based retriever metric
 | **MRR (Mean Reciprocal Rank)** | **0.9146** | High first-hit ranking across queries |
 | **Recall@5** | **1.000** | All expected chunks retrieved within top 5 |
 
-Run the Stage 3 retrieval evaluation locally (with API running and target documents embedded):
+#### Dense vs. Sparse-Keyword Query Stress Test (Why Hybrid Search Matters)
+
+- **Why:** Dense embeddings capture clinical paraphrases well, but can smooth over exact tokens (section numbers, table IDs, proprietary lab assays, drug transporters, and numeric thresholds). We wanted to isolate where dense-only retrieval fails on keyword-heavy queries before adding sparse + dense hybrid search.
+- **How:** Using the exact same `40` `expected_chunk_ids` from [evaluation/cases.json](evaluation/cases.json), we rewrote every natural-language question into terse, sparse-keyword queries in [evaluation/cases2.json](evaluation/cases2.json) and ran `evaluation/retrieval.py` (`top_k = 5`) against `POST /api/v1/ask/search` ([evaluation/results2.json](evaluation/results2.json)).
+
+| Metric | `cases.json` (Natural Language — Dense Search) | `cases2.json` (Sparse/Keyword — Dense Search) | Delta |
+| --- | --- | --- | --- |
+| **Hit Rate** | **1.000** (`40 / 40`) | **0.950** (`38 / 40`) | `-0.050` |
+| **MRR** | **0.9146** | **0.8458** | `-0.0688` |
+| **Recall@5** | **1.000** | **0.950** | `-0.050` |
+
+- **What we learned:** Switching from prose questions to exact keyword queries caused **10 of 40** queries to miss Rank #1 (**2 complete top-5 misses** on `5.8 emotional lability 6% hostility 5.2% hyperkinesia thought disorder` and `14.1 11-point numeric pain rating ITT >= 50% Week 1`, plus **8 rank drops** on exact tokens such as `Ames N-Multistix SG sulfosalicylic acid`, `anuric 132 hours`, and `system L transporter 0.5 L/kg`). Dense search alone weakens when clinicians search with shorthand codes, assay names, or numeric cutoffs—confirming that **sparse keyword search (`BM25` / PostgreSQL `tsvector`) + dense `pgvector` hybrid fusion** is needed to get both semantic recall and exact lexical precision.
+
+Run the Stage 3 retrieval evaluations locally (with API running and target documents embedded):
 
 ```powershell
 python -m pip install -r evaluation/requirements.txt
 python -m evaluation.retrieval evaluation/cases.json --top-k 5
+python -m evaluation.retrieval evaluation/cases2.json --top-k 5
 ```
 
 ## Technology

@@ -1,0 +1,162 @@
+[
+  {
+    "query": "gabapentin CLCr > 15 to 29 200 to 700 BID",
+    "expected_chunk_ids": ["94d963c6-0a5e-434d-a5f5-790387945d78"]
+  },
+  {
+    "query": "Cockcroft Gault CLCr 7.5 mL/min 0.85 female",
+    "expected_chunk_ids": ["fc5a52f3-17b4-400f-827e-cdd69d176956"]
+  },
+  {
+    "query": "gabapentin 2.5 swallowed whole taper 1 week",
+    "expected_chunk_ids": ["dacc3dfd-ccc7-4d99-9f36-348f0a524551"]
+  },
+  {
+    "query": "5.8 emotional lability 6% hostility 5.2% hyperkinesia thought disorder",
+    "expected_chunk_ids": ["5fc635ee-8218-4507-8977-79c7264dfe73"]
+  },
+  {
+    "query": "Ames N-Multistix SG sulfosalicylic acid",
+    "expected_chunk_ids": ["b5376b16-7bfe-43e7-8a4a-3b51abcc3485"]
+  },
+  {
+    "query": "gabapentin secreted human milk milk production",
+    "expected_chunk_ids": ["14fc3ffe-7435-4d0e-8865-e5699afe7ab0"]
+  },
+  {
+    "query": "gabapentin α2δ 60% 47% 34% 33% 27% 4800 mg/day",
+    "expected_chunk_ids": ["1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660"]
+  },
+  {
+    "query": "gabapentin anuric 132 hours dialysis 3.8 hours",
+    "expected_chunk_ids": ["7cf314a9-1cad-4f47-b582-d4f373fc5e31"]
+  },
+  {
+    "query": "60 mg controlled-release morphine 600 mg gabapentin AUC 44%",
+    "expected_chunk_ids": ["1983fff6-0b47-43b9-b3bd-93596aae2462"]
+  },
+  {
+    "query": "14.1 11-point numeric pain rating ITT >= 50% Week 1",
+    "expected_chunk_ids": ["c505e065-1554-47c9-b33f-2c3a2fb30e84"]
+  },
+  {
+    "query": "pregabalin 2.2 diabetic peripheral neuropathy 50 mg 100 mg TID 600 mg/day",
+    "expected_chunk_ids": ["bd66c087-3ae7-413b-9b4e-f251e60e4d97"]
+  },
+  {
+    "query": "pregabalin 2.4 adjunctive gabapentin partial-onset seizures",
+    "expected_chunk_ids": ["247f560d-e46f-4ce2-9ba3-e22be3f3907c"]
+  },
+  {
+    "query": "pregabalin 2.6 spinal cord injury 75 mg BID 150 mg 2 to 3 weeks",
+    "expected_chunk_ids": ["3f187656-f527-45a8-a001-cef530ea5afa"]
+  },
+  {
+    "query": "Table 2 pregabalin 75 mg QD supplementary hemodialysis 100 mg 150 mg",
+    "expected_chunk_ids": ["41d4a454-ebfc-46a3-b505-51a72cb79efd"]
+  },
+  {
+    "query": "5.6 pregabalin dizziness 30% somnolence 23% 42% last dose",
+    "expected_chunk_ids": ["82312fcc-41e8-4f4a-99d4-753882337c32"]
+  },
+  {
+    "query": "pregabalin thiazolidinedione peripheral edema 19% 23/120 NYHA Class III IV",
+    "expected_chunk_ids": ["a4706826-b6cf-437d-90f7-9a7ae6039a4d"]
+  },
+  {
+    "query": "5.11 pregabalin creatine kinase 60 U/L 1.5% rhabdomyolysis",
+    "expected_chunk_ids": ["934be2ab-525b-4db2-a1f0-08e1bc87629f"]
+  },
+  {
+    "query": "5.13 pregabalin PR interval 3 to 6 msec 200 msec AV block",
+    "expected_chunk_ids": ["62616a16-f9f6-40b5-81dd-057c227d92b2"]
+  },
+  {
+    "query": "8.2 pregabalin breast milk 76% maternal plasma 0.31 mg/kg/day",
+    "expected_chunk_ids": ["efe0091e-6c59-4d4f-8004-32950c74c6a8"]
+  },
+  {
+    "query": "pregabalin system L transporter 0.5 L/kg N-methylated 0.9%",
+    "expected_chunk_ids": ["c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488"]
+  },
+  {
+    "query": "alogliptin metformin 5.1 eGFR < 30 30 to 60 annually",
+    "expected_chunk_ids": ["447fad9b-0a8b-4772-a458-049e25de103f"]
+  },
+  {
+    "query": "iodinated contrast 48 hours eGFR 30 60 restricted food fluid",
+    "expected_chunk_ids": ["3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b"]
+  },
+  {
+    "query": "5.6 vitamin B12 intrinsic factor 7% 29 week arthralgia",
+    "expected_chunk_ids": ["c2d33580-e942-4bf6-a8b1-27366a3416d6"]
+  },
+  {
+    "query": "topiramate zonisamide acetazolamide dichlorphenamide non-anion gap hyperchloremic",
+    "expected_chunk_ids": ["9612a440-8927-4cd0-a002-bcf2c79a25f5"]
+  },
+  {
+    "query": "OCT2 MATE ranolazine vandetanib dolutegravir cimetidine",
+    "expected_chunk_ids": ["f304dc95-f052-4d53-a708-48a66dc5a360"]
+  },
+  {
+    "query": "thiazides corticosteroids phenothiazines nicotinic acid hypoglycemia",
+    "expected_chunk_ids": ["edafaff9-d32d-4202-be81-48f78e2009e8"]
+  },
+  {
+    "query": "10 OVERDOSAGE 50 grams 32% 7% 170 mL/min 1-800-222-1222",
+    "expected_chunk_ids": ["acd21555-39fd-4f3c-9695-739c89b1d186"]
+  },
+  {
+    "query": "850 mg metformin food 40% Cmax 25% AUC 35-minute",
+    "expected_chunk_ids": ["1a7e4cec-33c5-4a62-9b2d-e12b12d65ac5"]
+  },
+  {
+    "query": "metformin blood 17.6 hours erythrocyte mass plasma 6.2 hours 3.5 times",
+    "expected_chunk_ids": ["0b3d00ba-0a49-4f93-ada2-fffe0b002781"]
+  },
+  {
+    "query": "Table 4 metformin glyburide furosemide nifedipine 1.16 1.21 propranolol ibuprofen",
+    "expected_chunk_ids": ["db646298-a560-466e-af45-0ed5b7549f17"]
+  },
+  {
+    "query": "5.8 ciprofloxacin hepatotoxicity 1-39 days hepatocellular cholestatic 55 years",
+    "expected_chunk_ids": ["387dc224-594a-40bc-a5bc-ebf364772076"]
+  },
+  {
+    "query": "5.9 ciprofloxacin aortic aneurysm dissection two months",
+    "expected_chunk_ids": ["e7fdc323-bace-40c6-b534-92872e4b4a91"]
+  },
+  {
+    "query": "5.10 ciprofloxacin theophylline cardiac arrest status epilepticus",
+    "expected_chunk_ids": ["82409dd8-708c-473e-ad4a-fb299a7f1be3"]
+  },
+  {
+    "query": "tizanidine contraindicated glimepiride phenytoin QT class IA III",
+    "expected_chunk_ids": ["0a363797-d756-432d-86a3-47703b4c550e"]
+  },
+  {
+    "query": "ciprofloxacin intestinal flora loose bloody stools candidiasis thrush diaper rash",
+    "expected_chunk_ids": ["e37cf47c-2beb-4e38-a2c9-fdf4ac2f9f43"]
+  },
+  {
+    "query": "ciprofloxacin oral bioavailability 70% first pass Table 12 250 mg 1000 mg",
+    "expected_chunk_ids": ["e2ff5803-69ca-450d-9ae4-3e3d875fea3f"]
+  },
+  {
+    "query": "ciprofloxacin 200 mcg/mL 30 mcg/mL 300 mL/minute probenecid 50%",
+    "expected_chunk_ids": ["2468e2ac-8d89-4043-9899-1ba711afe9dd"]
+  },
+  {
+    "query": "ciprofloxacin 1.5 mg/kg IV lidocaine 500 mg BID 12% 26%",
+    "expected_chunk_ids": ["d2ffc06a-0940-4309-81f6-e4a3f14758cc"]
+  },
+  {
+    "query": "metoclopramide ciprofloxacin accelerates absorption",
+    "expected_chunk_ids": ["3d21d75d-3278-47a2-ae61-687aa7e3708e"]
+  },
+  {
+    "query": "Table 15 337 352 95.7% 202/211 92.6% 214/231 84.4% Escherichia coli",
+    "expected_chunk_ids": ["9e1eaa42-e96d-4072-88ba-73b87e5a9ea9"]
+  }
+]
