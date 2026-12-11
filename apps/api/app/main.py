@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.ask import router as ask_router
 from app.api.v1.audit import router as audit_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.health import router as health_router
@@ -37,6 +38,7 @@ app.include_router(health_router, prefix=settings.API_V1_PREFIX, tags=["Health"]
 app.include_router(audit_router, prefix=settings.API_V1_PREFIX)
 app.include_router(renal_router, prefix=settings.API_V1_PREFIX)
 app.include_router(documents_router, prefix=settings.API_V1_PREFIX)
+app.include_router(ask_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")

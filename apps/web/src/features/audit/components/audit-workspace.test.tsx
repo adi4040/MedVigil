@@ -181,4 +181,58 @@ describe("AuditWorkspace", () => {
     expect(screen.getByText(/invalid embedding vector/i)).toBeInTheDocument();
     expect(screen.getByText(/2 of 5 chunks embedded/i)).toBeInTheDocument();
   });
+
+  it("switches to Ask MedVigil from the sidebar and renders similar chunks in the right pane", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          query: "gabapentin hemodialysis dosing",
+          model: "gemini-embedding-2",
+          dimensions: 1536,
+          chunks: [
+            {
+              chunk_id: "chunk-1",
+              document_id: "doc-1",
+              document_name: "neurontin_label.pdf",
+              document_title: "NEURONTIN (gabapentin)",
+              section_heading: "2.3 Dosage in Renal Impairment",
+              page_number: 5,
+              chunk_index: 12,
+              similarity: 0.9412,
+              content: "Patients on hemodialysis should receive supplemental post-dialysis doses.",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AuditWorkspace />);
+
+    fireEvent.click(screen.getByRole("button", { name: /ask medvigil/i }));
+
+    expect(screen.getByRole("heading", { name: /ask medvigil/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /top cosine similarity results/i })).toBeInTheDocument();
+
+    const textbox = screen.getByLabelText(/question/i);
+    fireEvent.change(textbox, { target: { value: "gabapentin hemodialysis dosing" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^send$/i }));
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/ask/search",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ query: "gabapentin hemodialysis dosing", top_k: 5 }),
+      }),
+    );
+
+    expect(screen.getByText("neurontin_label.pdf")).toBeInTheDocument();
+    expect(screen.getByText(/2\.3 Dosage in Renal Impairment/i)).toBeInTheDocument();
+    expect(screen.getByText(/sim 0\.9412/i)).toBeInTheDocument();
+    expect(screen.getByText(/supplemental post-dialysis doses/i)).toBeInTheDocument();
+  });
 });

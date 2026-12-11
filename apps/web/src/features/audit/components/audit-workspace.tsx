@@ -35,6 +35,7 @@ import {
   FlaskConical,
   Layers,
   Menu,
+  MessageSquareText,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -47,6 +48,7 @@ import {
 
 import { AppSidebar } from "./app-sidebar";
 import { RenalStageWorkspace } from "./renal-stage-workspace";
+import { AskMedVigilWorkspace } from "../../ask/components/ask-medvigil-workspace";
 import { DocumentUploadWorkspace } from "../../documents/components/document-upload-workspace";
 import { sampleClinicalNote, samplePolicyRubric } from "../fixtures";
 import { useAuditStream } from "../use-audit-stream";
@@ -174,7 +176,7 @@ function ReportView({ report }: { report: ClinicalGapReport }) {
 export function AuditWorkspace() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [activeStage, setActiveStage] = useState<"stage-1" | "stage-2" | "documents">("stage-1");
+  const [activeStage, setActiveStage] = useState<"stage-1" | "stage-2" | "documents" | "ask">("stage-1");
   const [clinicalNote, setClinicalNote] = useState(sampleClinicalNote);
   const [policyRubric, setPolicyRubric] = useState(samplePolicyRubric);
   const [rubricId, setRubricId] = useState("MRI_PA_001");
@@ -223,7 +225,9 @@ export function AuditWorkspace() {
               ? "stage-2"
               : stage === "documents"
                 ? "documents"
-                : "stage-1",
+                : stage === "ask"
+                  ? "ask"
+                  : "stage-1",
           )
         }
       />
@@ -257,6 +261,11 @@ export function AuditWorkspace() {
                       <FileUp className="h-3.5 w-3.5" />
                       Document Upload (Supabase S3)
                     </>
+                  ) : activeStage === "ask" ? (
+                    <>
+                      <MessageSquareText className="h-3.5 w-3.5" />
+                      Ask MedVigil (Cosine Similarity)
+                    </>
                   ) : (
                     <>
                       <FileSearch className="h-3.5 w-3.5" />
@@ -280,6 +289,8 @@ export function AuditWorkspace() {
             <RenalStageWorkspace />
           ) : activeStage === "documents" ? (
             <DocumentUploadWorkspace />
+          ) : activeStage === "ask" ? (
+            <AskMedVigilWorkspace />
           ) : (
           <div className="grid gap-6 xl:grid-cols-[minmax(0,0.92fr)_minmax(520px,1.08fr)]">
             <Card className="border-border shadow-xs">

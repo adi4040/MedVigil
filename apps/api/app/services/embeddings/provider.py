@@ -74,8 +74,11 @@ class GeminiEmbedder:
         self._client = client
         self._semaphore = asyncio.Semaphore(settings.EMBEDDING_CONCURRENCY)
 
-    async def embed(self, title: str, content: str, on_retry: Callable[[str], None]) -> list[float]:
-        text = f"title: {title} | text: {content}"
+    async def _embed_contents(
+        self,
+        contents: str,
+        on_retry: Callable[[str], None] | None = None,
+    ) -> list[float]:
         for attempt in range(MAX_ATTEMPTS):
             retry_after = 0.0
             try:
@@ -84,7 +87,7 @@ class GeminiEmbedder:
                     async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
                         response = await self._client.models.embed_content(
                             model=EMBEDDING_MODEL,
-                            contents=text,
+                            contents=contents,
                             config=types.EmbedContentConfig(output_dimensionality=EMBEDDING_DIMENSIONS),
                         )
             except errors.APIError as exc:
@@ -113,10 +116,23 @@ class GeminiEmbedder:
 
             if attempt == MAX_ATTEMPTS - 1 or retry_after > MAX_RETRY_DELAY_SECONDS:
                 raise EmbeddingFailure(code)
-            on_retry(code)
+            if on_retry is not None:
+                on_retry(code)
             await asyncio.sleep(max(retry_after, (2 ** attempt) + random.random()))
 
         raise AssertionError("Embedding attempts exhausted without a result")
+
+    async def embed(self, title: str, content: str, on_retry: Callable[[str], None]) -> list[float]:
+        text = f"title: {title} | text: {content}"
+        return await self._embed_contents(text, on_retry=on_retry)
+
+    async def embed_query(
+        self,
+        query: str,
+        on_retry: Callable[[str], None] | None = None,
+    ) -> list[float]:
+        """Generate an embedding vector for a user search query using the shared model and dimensions."""
+        return await self._embed_contents(query.strip(), on_retry=on_retry)
 
 
 @asynccontextmanager

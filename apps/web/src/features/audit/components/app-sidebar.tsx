@@ -7,6 +7,7 @@ import {
   FileSearch,
   FileUp,
   FlaskConical,
+  MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
   Send,
@@ -199,6 +200,37 @@ export function AppSidebar({
                 </div>
                 <span className={`flex-1 min-w-0 font-semibold text-sm leading-tight truncate ${isCollapsed ? "lg:hidden" : ""}`}>
                   Document Upload
+                </span>
+              </button>
+
+              {/* Ask MedVigil (Cosine Similarity Search) */}
+              <button
+                type="button"
+                title="Ask MedVigil"
+                aria-label="Ask MedVigil"
+                onClick={() => {
+                  onSelectStage?.("ask");
+                  onClose();
+                }}
+                className={`w-full flex items-center gap-3 rounded-xl p-2.5 text-left transition-all ${
+                  isCollapsed ? "lg:justify-center lg:p-2" : ""
+                } ${
+                  activeStage === "ask"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "hover:bg-muted text-foreground"
+                }`}
+              >
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    activeStage === "ask"
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-muted text-primary"
+                  }`}
+                >
+                  <MessageSquareText className="h-4 w-4" />
+                </div>
+                <span className={`flex-1 min-w-0 font-semibold text-sm leading-tight truncate ${isCollapsed ? "lg:hidden" : ""}`}>
+                  Ask MedVigil
                 </span>
               </button>
 

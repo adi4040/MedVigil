@@ -1,0 +1,771 @@
+{
+  "top_k": 5,
+  "cases": [
+    {
+      "query": "What total daily gabapentin dose range is listed for a creatinine clearance of 20 mL/min?",
+      "expected_chunk_ids": [
+        "94d963c6-0a5e-434d-a5f5-790387945d78"
+      ],
+      "retrieved_chunk_ids": [
+        "94d963c6-0a5e-434d-a5f5-790387945d78",
+        "43846339-2df9-4812-9cca-336e7949a3a6",
+        "a243c080-8953-4d76-a274-da85b969d61e",
+        "c73f9549-bd16-4b80-a83b-d34eca5a8c3f",
+        "fc5a52f3-17b4-400f-827e-cdd69d176956"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How does the daily gabapentin dose at a creatinine clearance of 7.5 mL/min compare with the dose at 15 mL/min?",
+      "expected_chunk_ids": [
+        "fc5a52f3-17b4-400f-827e-cdd69d176956"
+      ],
+      "retrieved_chunk_ids": [
+        "94d963c6-0a5e-434d-a5f5-790387945d78",
+        "43846339-2df9-4812-9cca-336e7949a3a6",
+        "a243c080-8953-4d76-a274-da85b969d61e",
+        "fc5a52f3-17b4-400f-827e-cdd69d176956",
+        "c73f9549-bd16-4b80-a83b-d34eca5a8c3f"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 0.25,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "When replacing gabapentin with another medication, what is the minimum recommended taper duration?",
+      "expected_chunk_ids": [
+        "dacc3dfd-ccc7-4d99-9f36-348f0a524551"
+      ],
+      "retrieved_chunk_ids": [
+        "dacc3dfd-ccc7-4d99-9f36-348f0a524551",
+        "84f93563-59ef-4719-ab23-a4bdee210d8a",
+        "1b70a49c-f335-4ae8-8dbc-d41b579bb4f4",
+        "8cba5848-bc61-4f35-b194-df7c6d23e123",
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Which category of neuropsychiatric reactions to gabapentin in children with epilepsy includes difficulty concentrating and changes in school performance?",
+      "expected_chunk_ids": [
+        "5fc635ee-8218-4507-8977-79c7264dfe73"
+      ],
+      "retrieved_chunk_ids": [
+        "5fc635ee-8218-4507-8977-79c7264dfe73",
+        "b26302c5-06f7-4206-8e22-f4db27fa9d18",
+        "bd59dc0c-7d42-4b98-815e-edb9f407d514",
+        "37d81dd1-ba62-4df5-9f5c-0c1548209618",
+        "33e85e57-dcfc-4ca9-bbb3-c8bd465d7f5b"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What test can confirm urine protein if a dipstick may be falsely positive after gabapentin is added to other antiseizure medicines?",
+      "expected_chunk_ids": [
+        "b5376b16-7bfe-43e7-8a4a-3b51abcc3485"
+      ],
+      "retrieved_chunk_ids": [
+        "b5376b16-7bfe-43e7-8a4a-3b51abcc3485",
+        "1b70a49c-f335-4ae8-8dbc-d41b579bb4f4",
+        "13019063-0236-43d6-bd64-feb8f53c06d9",
+        "f0f304a5-3ff6-4e54-887d-b580d12223c5",
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Does gabapentin pass into breast milk, and do we know whether it affects the breastfed infant or milk production?",
+      "expected_chunk_ids": [
+        "14fc3ffe-7435-4d0e-8865-e5699afe7ab0"
+      ],
+      "retrieved_chunk_ids": [
+        "14fc3ffe-7435-4d0e-8865-e5699afe7ab0",
+        "efe0091e-6c59-4d4f-8004-32950c74c6a8",
+        "a57d4c6e-98bf-4cae-84be-0801416c01a5",
+        "6ca21353-ea07-4565-abcf-89cd21e7dab0",
+        "13019063-0236-43d6-bd64-feb8f53c06d9"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How does gabapentin's oral bioavailability at 900 mg/day compare with 3,600 mg/day when given in three divided doses?",
+      "expected_chunk_ids": [
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660"
+      ],
+      "retrieved_chunk_ids": [
+        "383aeba2-d5ec-4b61-bd21-154dd3fef914",
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660",
+        "653b4508-ac03-4a10-9f40-98a482c4b9d6",
+        "591b4f2d-9d05-4213-a12b-755a9f56acf1",
+        "51b30f41-b0a7-46a7-8c57-5cd0ff71dc06"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 0.5,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How did hemodialysis change gabapentin's elimination half-life in adults who produced no urine?",
+      "expected_chunk_ids": [
+        "7cf314a9-1cad-4f47-b582-d4f373fc5e31"
+      ],
+      "retrieved_chunk_ids": [
+        "7cf314a9-1cad-4f47-b582-d4f373fc5e31",
+        "71fcddba-b634-4326-ae20-8276c963e44c",
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660",
+        "88a7292b-7e46-4ede-bdcf-ffdb47fd6239",
+        "fa957a50-42b8-431c-9ae6-a24edf813812"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "By how much did giving controlled-release morphine two hours before gabapentin change gabapentin's AUC compared with gabapentin alone?",
+      "expected_chunk_ids": [
+        "1983fff6-0b47-43b9-b3bd-93596aae2462"
+      ],
+      "retrieved_chunk_ids": [
+        "b5376b16-7bfe-43e7-8a4a-3b51abcc3485",
+        "1983fff6-0b47-43b9-b3bd-93596aae2462",
+        "c94ae304-b567-4aac-ae50-8ea82c71ed12",
+        "8cba5848-bc61-4f35-b194-df7c6d23e123",
+        "4abbade1-408b-4108-806a-348a8c43dec6"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 0.5,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How soon did weekly average pain scores fall in both controlled studies of gabapentin for postherpetic neuralgia?",
+      "expected_chunk_ids": [
+        "c505e065-1554-47c9-b33f-2c3a2fb30e84"
+      ],
+      "retrieved_chunk_ids": [
+        "a11b5e79-d560-4fef-98e5-5d07f0a7dc45",
+        "00dd6b65-8a67-40b6-9f22-7462b4fa554a",
+        "c505e065-1554-47c9-b33f-2c3a2fb30e84",
+        "591b4f2d-9d05-4213-a12b-755a9f56acf1",
+        "75b0820b-97a6-431e-befa-8967e804f916"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 0.3333333333333333,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "For adults with painful diabetic neuropathy and creatinine clearance of at least 60 mL/min, what are the starting and maximum three-times-daily doses of pregabalin?",
+      "expected_chunk_ids": [
+        "bd66c087-3ae7-413b-9b4e-f251e60e4d97"
+      ],
+      "retrieved_chunk_ids": [
+        "bd66c087-3ae7-413b-9b4e-f251e60e4d97",
+        "41d4a454-ebfc-46a3-b505-51a72cb79efd",
+        "932cad73-6c21-4900-860c-50122e3c3123",
+        "75b0820b-97a6-431e-befa-8967e804f916",
+        "b2ba2bb9-441d-4ccb-bf38-d4b4069d456e"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Why does the label give no dosing guidance for adding pregabalin for partial-onset seizures in someone already taking gabapentin?",
+      "expected_chunk_ids": [
+        "247f560d-e46f-4ce2-9ba3-e22be3f3907c"
+      ],
+      "retrieved_chunk_ids": [
+        "247f560d-e46f-4ce2-9ba3-e22be3f3907c",
+        "8830fb65-72a8-413d-b04a-23ea5631b65a",
+        "6294cd9b-9441-44d6-87a9-128287c27fd3",
+        "6adeb2fa-3e6f-498c-8be0-4a08d143ad4c",
+        "335f8f14-a190-4f57-b0d9-2a81cc49d9d0"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "When can pregabalin be increased above 150 mg twice daily for neuropathic pain associated with spinal cord injury?",
+      "expected_chunk_ids": [
+        "3f187656-f527-45a8-a001-cef530ea5afa"
+      ],
+      "retrieved_chunk_ids": [
+        "3f187656-f527-45a8-a001-cef530ea5afa",
+        "b96d13e7-f4e0-4ab8-8315-f8dbfd4880ac",
+        "932cad73-6c21-4900-860c-50122e3c3123",
+        "bd66c087-3ae7-413b-9b4e-f251e60e4d97",
+        "b2e95edb-19b4-4ca2-b97e-c56c75e231e7"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "For an adult on pregabalin 75 mg once daily, what supplemental dose is listed after hemodialysis?",
+      "expected_chunk_ids": [
+        "41d4a454-ebfc-46a3-b505-51a72cb79efd"
+      ],
+      "retrieved_chunk_ids": [
+        "41d4a454-ebfc-46a3-b505-51a72cb79efd",
+        "b2ba2bb9-441d-4ccb-bf38-d4b4069d456e",
+        "86e8c673-7dcd-4e59-8125-fd13af62dc83",
+        "932cad73-6c21-4900-860c-50122e3c3123",
+        "608c85ae-49c7-42d5-85dc-fe1cfda4b970"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Among adults who became sleepy during short-term pregabalin trials, what percentage still had sleepiness at their last dose?",
+      "expected_chunk_ids": [
+        "82312fcc-41e8-4f4a-99d4-753882337c32"
+      ],
+      "retrieved_chunk_ids": [
+        "82312fcc-41e8-4f4a-99d4-753882337c32",
+        "09c42c9a-4f6f-48cb-acf6-e2a168e7cee1",
+        "14b8916a-f341-408c-a79e-6ba25e49bc3f",
+        "afb33a0a-0962-40f0-b78a-13460ef33c5e",
+        "9ea55c52-4468-4252-a9e0-fe02a6f599dd"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "In the pregabalin safety data, how did the rate of peripheral edema compare between patients taking pregabalin alone and those also taking a thiazolidinedione?",
+      "expected_chunk_ids": [
+        "a4706826-b6cf-437d-90f7-9a7ae6039a4d"
+      ],
+      "retrieved_chunk_ids": [
+        "a4706826-b6cf-437d-90f7-9a7ae6039a4d",
+        "feae4013-4cab-45fb-9b6e-258bd7d36391",
+        "bc2d29bb-55bb-4dd3-8a17-cd8dd6f60d53",
+        "afb33a0a-0962-40f0-b78a-13460ef33c5e",
+        "14b8916a-f341-408c-a79e-6ba25e49bc3f"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "In the controlled adult trials, how often did creatine kinase reach at least three times the upper limit of normal with pregabalin versus placebo?",
+      "expected_chunk_ids": [
+        "934be2ab-525b-4db2-a1f0-08e1bc87629f"
+      ],
+      "retrieved_chunk_ids": [
+        "934be2ab-525b-4db2-a1f0-08e1bc87629f",
+        "a4706826-b6cf-437d-90f7-9a7ae6039a4d",
+        "09c42c9a-4f6f-48cb-acf6-e2a168e7cee1",
+        "8830fb65-72a8-413d-b04a-23ea5631b65a",
+        "5ac9477a-69cb-4a21-b8e8-7841fef1e84a"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "By how much did the average PR interval on adult ECGs increase at pregabalin doses of 300 mg/day or more?",
+      "expected_chunk_ids": [
+        "62616a16-f9f6-40b5-81dd-057c227d92b2"
+      ],
+      "retrieved_chunk_ids": [
+        "62616a16-f9f6-40b5-81dd-057c227d92b2",
+        "6adeb2fa-3e6f-498c-8be0-4a08d143ad4c",
+        "8830fb65-72a8-413d-b04a-23ea5631b65a",
+        "5ebac4d9-bdfd-435a-9621-e0e3eb49ab86",
+        "9f072adf-30bf-4e5b-8004-c4993a93654d"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "At steady state, how did the concentration of pregabalin in breast milk compare with the concentration in maternal plasma?",
+      "expected_chunk_ids": [
+        "efe0091e-6c59-4d4f-8004-32950c74c6a8"
+      ],
+      "retrieved_chunk_ids": [
+        "efe0091e-6c59-4d4f-8004-32950c74c6a8",
+        "14fc3ffe-7435-4d0e-8865-e5699afe7ab0",
+        "6ca21353-ea07-4565-abcf-89cd21e7dab0",
+        "c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488",
+        "d5b4d922-8cf0-4caf-821a-9a3e61aeff50"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How does taking pregabalin with food change the time to peak plasma concentration and the total amount absorbed compared with fasting?",
+      "expected_chunk_ids": [
+        "c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488"
+      ],
+      "retrieved_chunk_ids": [
+        "c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488",
+        "2b905ed4-8d04-4756-a687-7a36dc9006ff",
+        "8302e5f7-b8a1-48d3-a45d-fff232f75c28",
+        "4f991ea6-a20b-4619-9ca1-09d9066450d5",
+        "5859d8f3-ccb8-40de-862c-358e8b4b06a2"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How often at a minimum should eGFR be checked once a patient is taking alogliptin/metformin?",
+      "expected_chunk_ids": [
+        "447fad9b-0a8b-4772-a458-049e25de103f"
+      ],
+      "retrieved_chunk_ids": [
+        "447fad9b-0a8b-4772-a458-049e25de103f",
+        "95683ccc-1616-4f41-b79c-e0a9d1072c85",
+        "5700a679-450d-4e87-a881-8e9ac2895cfd",
+        "f771f283-1704-4e4b-97d0-d0f074bc91cd",
+        "9b397227-2f31-4255-b134-dd49b5f25fab"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Why does the alogliptin/metformin label recommend pausing the drug during procedures that require restricting food and fluids?",
+      "expected_chunk_ids": [
+        "3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b"
+      ],
+      "retrieved_chunk_ids": [
+        "3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b",
+        "56bc8a69-658a-48bf-8504-2fdc93c4183e",
+        "f771f283-1704-4e4b-97d0-d0f074bc91cd",
+        "447fad9b-0a8b-4772-a458-049e25de103f",
+        "970148f4-026e-47b2-ac54-eb087b9512f9"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What mechanism was proposed for the drop in vitamin B12 levels seen during metformin treatment?",
+      "expected_chunk_ids": [
+        "c2d33580-e942-4bf6-a8b1-27366a3416d6"
+      ],
+      "retrieved_chunk_ids": [
+        "2349d129-6562-4e4b-870c-177fe86ad085",
+        "c2d33580-e942-4bf6-a8b1-27366a3416d6",
+        "9ad9b392-7f1a-4d86-a677-8a71558da5b7",
+        "86e2282e-943a-4efe-87f7-bd87c79294c3",
+        "950b62f1-2b9f-4265-b104-f475ecb28fec"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 0.5,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What acid-base changes can carbonic anhydrase inhibitors such as topiramate cause that raise concern about combining them with alogliptin/metformin?",
+      "expected_chunk_ids": [
+        "9612a440-8927-4cd0-a002-bcf2c79a25f5"
+      ],
+      "retrieved_chunk_ids": [
+        "9612a440-8927-4cd0-a002-bcf2c79a25f5",
+        "f304dc95-f052-4d53-a708-48a66dc5a360",
+        "ac39fc64-6f2c-4016-8b96-6c819e255d99",
+        "dde2a435-f151-419b-8599-292360dcaa46",
+        "56bc8a69-658a-48bf-8504-2fdc93c4183e"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Why can drugs that block OCT2 or MATE transporters raise the risk of lactic acidosis with metformin?",
+      "expected_chunk_ids": [
+        "f304dc95-f052-4d53-a708-48a66dc5a360"
+      ],
+      "retrieved_chunk_ids": [
+        "f304dc95-f052-4d53-a708-48a66dc5a360",
+        "3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b",
+        "56bc8a69-658a-48bf-8504-2fdc93c4183e",
+        "cb78211f-4a00-4e93-8f20-7b8f1c0100fb",
+        "9612a440-8927-4cd0-a002-bcf2c79a25f5"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "After stopping a corticosteroid in a patient taking alogliptin/metformin, what blood sugar problem does the interaction guidance say to watch for?",
+      "expected_chunk_ids": [
+        "edafaff9-d32d-4202-be81-48f78e2009e8"
+      ],
+      "retrieved_chunk_ids": [
+        "edafaff9-d32d-4202-be81-48f78e2009e8",
+        "b6808628-8bf6-4fa3-87a7-4aa276147a8d",
+        "95284fe3-50cd-490d-a7e6-e2293cfd38f0",
+        "f2feb36f-0f79-4b0f-be43-ab9a9c72cae4",
+        "9612a440-8927-4cd0-a002-bcf2c79a25f5"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What proportion of reported metformin overdose cases involved lactic acidosis?",
+      "expected_chunk_ids": [
+        "acd21555-39fd-4f3c-9695-739c89b1d186"
+      ],
+      "retrieved_chunk_ids": [
+        "cb78211f-4a00-4e93-8f20-7b8f1c0100fb",
+        "acd21555-39fd-4f3c-9695-739c89b1d186",
+        "ac39fc64-6f2c-4016-8b96-6c819e255d99",
+        "3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b",
+        "56bc8a69-658a-48bf-8504-2fdc93c4183e"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 0.5,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What effect did food have on peak concentration and overall exposure after a single 850 mg metformin tablet compared with fasting?",
+      "expected_chunk_ids": [
+        "1a7e4cec-33c5-4a62-9b2d-e12b12d65ac5"
+      ],
+      "retrieved_chunk_ids": [
+        "1a7e4cec-33c5-4a62-9b2d-e12b12d65ac5",
+        "db646298-a560-466e-af45-0ed5b7549f17",
+        "950b62f1-2b9f-4265-b104-f475ecb28fec",
+        "6d53f4a3-b6a0-424c-be1b-449752d2b2fa",
+        "de1459bb-a7fc-429f-952e-b9308fb92286"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How does the elimination half-life of metformin in whole blood compare with its half-life in plasma?",
+      "expected_chunk_ids": [
+        "0b3d00ba-0a49-4f93-ada2-fffe0b002781"
+      ],
+      "retrieved_chunk_ids": [
+        "0b3d00ba-0a49-4f93-ada2-fffe0b002781",
+        "03fc6782-dcda-4b22-9e20-654b10d1c0e4",
+        "8a124ed1-dcd5-423e-bb97-ea4d6f0ea698",
+        "128b17fb-abbe-4264-95a9-23ba00b01a04",
+        "ef411cee-8844-4a5a-9e24-55f24f3c5f7e"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "By how much did taking nifedipine with metformin change metformin's AUC and peak plasma concentration compared with metformin alone?",
+      "expected_chunk_ids": [
+        "db646298-a560-466e-af45-0ed5b7549f17"
+      ],
+      "retrieved_chunk_ids": [
+        "db646298-a560-466e-af45-0ed5b7549f17",
+        "136a2f31-4a58-4ca5-b58e-41db12542b7f",
+        "de1459bb-a7fc-429f-952e-b9308fb92286",
+        "1a7e4cec-33c5-4a62-9b2d-e12b12d65ac5",
+        "03fc6782-dcda-4b22-9e20-654b10d1c0e4"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What time-to-onset range has been reported for acute liver injury with ciprofloxacin?",
+      "expected_chunk_ids": [
+        "387dc224-594a-40bc-a5bc-ebf364772076"
+      ],
+      "retrieved_chunk_ids": [
+        "387dc224-594a-40bc-a5bc-ebf364772076",
+        "44a46bfa-b156-41b4-9ac6-70f624c743c8",
+        "ffaeb190-933a-4ca4-b924-2f8dc56405e2",
+        "fb7d169e-3ed7-4a6f-b1f1-586dff47efcb",
+        "b3034dbc-d31c-4422-b433-f45c260beb4a"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Under what circumstances does the warning allow ciprofloxacin use in a patient with a known aortic aneurysm?",
+      "expected_chunk_ids": [
+        "e7fdc323-bace-40c6-b534-92872e4b4a91"
+      ],
+      "retrieved_chunk_ids": [
+        "e7fdc323-bace-40c6-b534-92872e4b4a91",
+        "13fc81f0-9065-4c29-b23e-d6eb791b3f17",
+        "e2a12b77-3398-4f3a-911f-3e9fc18abda3",
+        "de53a8b7-d74c-44f1-b5b8-f5cf9eb58b5e",
+        "87d0d37b-9445-4b2b-a52b-daec99706691"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Which serious reactions have been reported when ciprofloxacin and theophylline were given together?",
+      "expected_chunk_ids": [
+        "82409dd8-708c-473e-ad4a-fb299a7f1be3"
+      ],
+      "retrieved_chunk_ids": [
+        "82409dd8-708c-473e-ad4a-fb299a7f1be3",
+        "00f67bd2-0c7d-4640-a8b0-81dfb11479ec",
+        "0a363797-d756-432d-86a3-47703b4c550e",
+        "3bb55689-3cd7-44d8-916c-0d5a008758f5",
+        "12ba96cd-8f10-49c4-a480-c852b070c1d2"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Why should phenytoin levels be checked both while it is given with ciprofloxacin and shortly after ciprofloxacin is stopped?",
+      "expected_chunk_ids": [
+        "0a363797-d756-432d-86a3-47703b4c550e"
+      ],
+      "retrieved_chunk_ids": [
+        "0a363797-d756-432d-86a3-47703b4c550e",
+        "40450a06-3cb5-4342-8233-7fcf00bdb197",
+        "6ff0b729-88fd-4322-9d29-cdd6f59b4579",
+        "3bb55689-3cd7-44d8-916c-0d5a008758f5",
+        "12ba96cd-8f10-49c4-a480-c852b070c1d2"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What signs should be monitored in a breastfed infant if the mother is taking ciprofloxacin?",
+      "expected_chunk_ids": [
+        "e37cf47c-2beb-4e38-a2c9-fdf4ac2f9f43"
+      ],
+      "retrieved_chunk_ids": [
+        "e37cf47c-2beb-4e38-a2c9-fdf4ac2f9f43",
+        "e1db4a08-ede1-4036-8c98-cc0cfed9b852",
+        "a8b92a63-0ab0-40e1-add3-a67866197c2c",
+        "00f67bd2-0c7d-4640-a8b0-81dfb11479ec",
+        "80315925-ed1d-418e-92c6-30663d8e9727"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "What is the absolute bioavailability of oral ciprofloxacin tablets, and is there substantial loss from first-pass metabolism?",
+      "expected_chunk_ids": [
+        "e2ff5803-69ca-450d-9ae4-3e3d875fea3f"
+      ],
+      "retrieved_chunk_ids": [
+        "e2ff5803-69ca-450d-9ae4-3e3d875fea3f",
+        "2468e2ac-8d89-4043-9899-1ba711afe9dd",
+        "d0e81f31-4b21-46b0-ab0f-48d7b40a67d4",
+        "457fa6db-6806-487d-9f52-f21c41571b73",
+        "cd954fb4-add1-4549-85e5-4b6b138bccb4"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "By about what percentages did probenecid change ciprofloxacin's renal clearance and its concentration in the circulation?",
+      "expected_chunk_ids": [
+        "2468e2ac-8d89-4043-9899-1ba711afe9dd"
+      ],
+      "retrieved_chunk_ids": [
+        "2468e2ac-8d89-4043-9899-1ba711afe9dd",
+        "c6b75739-30af-4430-abea-1de8972e9ee3",
+        "457fa6db-6806-487d-9f52-f21c41571b73",
+        "334da180-85d6-4314-9c13-cdec556a84bc",
+        "d0e81f31-4b21-46b0-ab0f-48d7b40a67d4"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "By how much did ciprofloxacin raise the peak concentration and AUC of intravenous lidocaine in the volunteer study?",
+      "expected_chunk_ids": [
+        "d2ffc06a-0940-4309-81f6-e4a3f14758cc"
+      ],
+      "retrieved_chunk_ids": [
+        "d2ffc06a-0940-4309-81f6-e4a3f14758cc",
+        "4b300cef-6e2b-47c2-a2eb-cce20c482100",
+        "334da180-85d6-4314-9c13-cdec556a84bc",
+        "d0e81f31-4b21-46b0-ab0f-48d7b40a67d4",
+        "40450a06-3cb5-4342-8233-7fcf00bdb197"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "How does metoclopramide change the time to peak concentration and overall bioavailability of oral ciprofloxacin?",
+      "expected_chunk_ids": [
+        "3d21d75d-3278-47a2-ae61-687aa7e3708e"
+      ],
+      "retrieved_chunk_ids": [
+        "3d21d75d-3278-47a2-ae61-687aa7e3708e",
+        "cd954fb4-add1-4549-85e5-4b6b138bccb4",
+        "4ea2a19d-984e-4d46-81fa-295a90c127b3",
+        "c6b75739-30af-4430-abea-1de8972e9ee3",
+        "e2ff5803-69ca-450d-9ae4-3e3d875fea3f"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "In the pediatric trial for complicated UTI and pyelonephritis, what were the test-of-cure clinical success rates for ciprofloxacin and the comparator in the per-protocol group?",
+      "expected_chunk_ids": [
+        "9e1eaa42-e96d-4072-88ba-73b87e5a9ea9"
+      ],
+      "retrieved_chunk_ids": [
+        "9e1eaa42-e96d-4072-88ba-73b87e5a9ea9",
+        "e0134456-3968-4d45-bbfd-6a9f9598f9a1",
+        "bb5cd5c2-ee6d-4355-a6bc-83eaa85330a9",
+        "7450be07-7bad-4246-a415-9ab4bb426df5",
+        "2a876d6c-6558-4519-a5f6-65e42c599685"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    }
+  ],
+  "mean_metrics": {
+    "hit_rate": 1.0,
+    "mrr": 0.9145833333333333,
+    "precision": 0.2,
+    "recall": 1.0
+  }
+}

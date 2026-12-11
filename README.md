@@ -2,12 +2,12 @@
 
 <div align="center">
 
-**A two-stage clinical review workspace for documentation gaps and renal dosing safety.**
+**A multi-stage clinical review workspace for documentation gaps, renal dosing safety, and RAG document retrieval.**
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Gemini](https://img.shields.io/badge/Gemini-Tool_Calling-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16_+_pgvector-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Gemini](https://img.shields.io/badge/Gemini-Tool_Calling_%26_Embeddings-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev)
 [![pnpm](https://img.shields.io/badge/pnpm-11-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 
 </div>
@@ -21,25 +21,34 @@
 | --- | --- | --- |
 | **Stage 1: Medical Gap Analyzer** | Compares a clinical note with a policy rubric. | Criterion-level `met`, `unclear`, or `missing` findings with supporting evidence. |
 | **Stage 2: Renal Safety Auditor** | Checks a prescribed daily dose against patient renal data and stored dosing guidelines. | `safe`, `dose_adjustment_required`, or `insufficient_data` with rationale and tool trace. |
+| **Stage 3: Clinical Document RAG (Ask MedVigil)** | Ingests FDA labels/clinical PDFs into `pgvector` and runs semantic chunk retrieval. | Top-`k` relevant chunks ranked by cosine similarity with document name, section, and page metadata. |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[User] --> W[Next.js Review Workspace]
-    W -->|Stage 1: POST SSE| A[FastAPI]
-    W -->|Stage 2: POST JSON| A
+    U[User] --> W["Next.js Review Workspace"]
+    W -->|"Stage 1: POST SSE"| A[FastAPI]
+    W -->|"Stage 2: POST JSON"| A
+    W -->|"Stage 3: Upload PDF / Ask Search"| A
 
-    A --> S1[Documentation Audit Engine]
-    S1 --> LLM[Gemini / OpenAI / Mock]
-    S1 -->|status, token, done, error| W
+    A --> S1["Documentation Audit Engine"]
+    S1 --> LLM["Gemini / OpenAI / Mock"]
+    S1 -->|"status, token, done, error"| W
 
-    A --> S2[Renal Agent Runner]
-    S2 --> G[Gemini Tool Calling]
-    G --> T[Clinical Database Tools]
-    T --> DB[(PostgreSQL)]
-    S2 --> R[Validated Renal Audit Report]
+    A --> S2["Renal Agent Runner"]
+    S2 --> G["Gemini Tool Calling"]
+    G --> T["Clinical Database Tools"]
+    T --> DB[("PostgreSQL + pgvector")]
+    S2 --> R["Validated Renal Audit Report"]
     R --> W
+
+    A --> S3["Document Storage & Search"]
+    S3 --> S3B[("Supabase S3")]
+    S3 -->|"Enqueue via Redis"| Q["Celery Workers"]
+    Q -->|"Docling + Gemini Embeddings"| DB
+    S3 -->|"pgvector Cosine Search (<=>)"| DB
+    S3 -->|"Matched Chunks"| W
 ```
 
 The frontend uses same-origin `/api/*` requests. Next.js rewrites them to FastAPI, keeping provider and database credentials on the server.
@@ -102,14 +111,75 @@ Run the Stage 2 benchmark locally:
 .\.venv\Scripts\python.exe scripts/benchmark_renal.py
 ```
 
+## Stage 3 Flow
+
+Stage 3 provides asynchronous PDF ingestion, `pgvector` embedding storage, and cosine similarity chunk retrieval in the **Ask MedVigil** workspace.
+
+### Ingestion & Embedding Pipeline
+
+```mermaid
+flowchart TD
+    A["PDF Upload (POST /api/v1/documents/upload)"] --> B["Validate PDF + Compute SHA-256"]
+    B --> C{"Existing DocumentContent?"}
+    C -->|Yes| D["Reuse S3 Object, Chunks & Vectors"]
+    C -->|No| E["Store PDF in Supabase S3"]
+    D --> F["Create UploadedDocument Receipt"]
+    E --> F
+    E -->|"document_ingestion queue"| G["Docling Parser (TableFormer FAST, OCR off)"]
+    G --> H["Extract Context (Drug Name, Title, Section)"]
+    H --> I["HybridChunker + MarkdownTableSerializer (max 512 tokens)"]
+    I --> J["Store DocumentChunks in PostgreSQL"]
+    J -->|"document_embedding queue"| K["Gemini Embedder (gemini-embedding-2, 1536d)"]
+    K --> L["Persist VECTOR(1536) in pgvector"]
+```
+
+### Query & Cosine Retrieval Flow
+
+```mermaid
+flowchart LR
+    Q["User Query (Ask MedVigil UI)"] --> E["POST /api/v1/ask/search"]
+    E --> G["GeminiEmbedder.embed_query (gemini-embedding-2, 1536d)"]
+    G --> P["pgvector Cosine Distance (<=>) on ready chunks"]
+    P --> S["Rank Top-K & Convert to Similarity (1 - distance)"]
+    S --> R["Right Pane Results (Document Name, Section, Page, Similarity, Chunk Text)"]
+```
+
+### Implementation Details
+
+| Component | Implementation |
+| --- | --- |
+| **Content Deduplication** | `register_upload` keys S3 objects and `document_contents` by `sha256` under row locks (`SELECT ... FOR UPDATE`), so duplicate uploads share one parse/embedding lifecycle and get individual `UploadedDocument` receipts. |
+| **Parsing & Hybrid Chunking** | `DoclingPdfParser` (`TableFormerMode.FAST`, `do_ocr=False`) preserves layout and tables; `DoclingHybridChunker` (`MarkdownTableSerializer`, `all-MiniLM-L6-v2` tokenizer) caps chunks at `512` tokens (reserving `32` tokens for context). |
+| **Contextual Prefixing** | `extract_document_context` extracts `drug_name` and `document_title` (skipping FDA boilerplate) and prepends `[Drug: ... \| Title: ... \| Section: ...]` to chunk text before embedding. |
+| **Resumable Embeddings** | `EmbeddingJobStore` processes `EMBEDDING_BATCH_SIZE=32` chunks at `EMBEDDING_CONCURRENCY=8` using leasing locks (`ix_document_chunks_missing_embedding`), supporting **Continue** / **Cancel** controls and `pnpm embeddings:backfill`. |
+| **Cosine Similarity Search** | `search_similar_chunks` executes `DocumentChunk.embedding.cosine_distance(...)` (`<=>`) inside PostgreSQL against `ingestion_status = 'ready'` chunks, returning top-`k` `MatchedChunkOut` records. |
+
+### Stage 3 Retrieval Benchmark Results
+
+Evaluated with `evaluation/retrieval.py` (`LlamaIndex` ID-based retriever metrics, no LLM judge) across **40 queries** (`10` each across 4 embedded FDA medication labels) at **`top_k = 5`** (full output in [evaluation/results.json](evaluation/results.json)):
+
+| Metric | Dense vector search | Notes |
+| --- | --- | --- |
+| **Hit Rate** | **1.000** (`40 / 40`) | Expected chunk appeared in top 5 for every query |
+| **MRR (Mean Reciprocal Rank)** | **0.9146** | High first-hit ranking across queries |
+| **Recall@5** | **1.000** | All expected chunks retrieved within top 5 |
+
+Run the Stage 3 retrieval evaluation locally (with API running and target documents embedded):
+
+```powershell
+python -m pip install -r evaluation/requirements.txt
+python -m evaluation.retrieval evaluation/cases.json --top-k 5
+```
+
 ## Technology
 
 - **Frontend:** Next.js 16, React 19, Tailwind CSS, shared `@medv/ui` components
-- **Backend:** FastAPI, Pydantic v2, SQLAlchemy async
-- **Database:** PostgreSQL with Alembic migrations
-- **AI:** Gemini tool calling; Stage 1 also supports OpenAI-compatible and mock providers
+- **Backend:** FastAPI, Pydantic v2, SQLAlchemy async, Celery + Redis
+- **Database & Vector Store:** PostgreSQL with `pgvector` (`VECTOR(1536)`) and Alembic migrations
+- **Document Processing & AI:** Docling (`HybridChunker`, `MarkdownTableSerializer`), Gemini (`gemini-embedding-2` & tool calling); Stage 1 also supports OpenAI-compatible and mock providers
+- **Storage:** Supabase S3-compatible object storage
 - **Monorepo:** pnpm workspaces and Turborepo
-- **Testing:** Pytest, Vitest, Testing Library, Playwright
+- **Testing:** Pytest, Vitest, Testing Library, Playwright, LlamaIndex retrieval evaluation
 
 ## Quick Start
 
@@ -198,6 +268,10 @@ Identical PDF bytes share one stored file and one processing job, while each upl
 | `POST` | `/api/v1/audit/evaluate` | Stage 1 non-streaming audit |
 | `POST` | `/api/v1/audit/evaluate/stream` | Stage 1 SSE audit |
 | `POST` | `/api/v1/renal/evaluate` | Stage 2 renal safety audit |
+| `POST` | `/api/v1/documents/upload` | Stage 3 PDF upload with SHA-256 deduplication |
+| `GET` | `/api/v1/documents/{document_id}` | Stage 3 ingestion/embedding status and optional chunks |
+| `POST` | `/api/v1/documents/{document_id}/embeddings/{action}` | Stage 3 `continue` or `cancel` unfinished embedding jobs |
+| `POST` | `/api/v1/ask/search` | Stage 3 `pgvector` cosine similarity chunk search |
 
 ### Stage 2 Request
 
@@ -235,13 +309,14 @@ The values above are illustrative. Actual results depend on seeded synthetic rec
 
 ```text
 apps/
-  api/                         FastAPI routes, schemas, agent tools, DB models
-  web/                         Next.js Stage 1 and Stage 2 workspace
+  api/                         FastAPI routes, schemas, ingestion/embedding pipelines, Celery workers, DB models
+  web/                         Next.js Stage 1, Stage 2, Document Upload, and Ask MedVigil workspace
+evaluation/                    LlamaIndex chunk retrieval cases, runner, and benchmark results
 packages/
   api-client/                  Stage 1 contracts, Zod schemas, SSE client
   ui/                          Shared React UI components
   typescript-config/           Shared TypeScript settings
-scripts/                        Evaluation and latency utilities
+scripts/                       Evaluation, seeding, and latency utilities
 ```
 
 ## Common Commands
@@ -262,6 +337,7 @@ scripts/                        Evaluation and latency utilities
 - [Getting Started](docs/getting_started.md)
 - [Running and Testing](docs/running_and_testing.md)
 - [Project Structure](docs/project_structure.md)
+- [Chunk Retrieval Evaluation](evaluation/README.md)
 - [V1 Vercel Deployment Guide](docs/vercel_v1_deployment_guide.md)
 
 ## Current V1 Limitations
@@ -270,6 +346,7 @@ scripts/                        Evaluation and latency utilities
 - Stage 2 requires pre-populated patient, lab, medication, and guideline tables.
 - Stage 2 discharge fields and frontend response types are not yet generated from a canonical typed contract.
 - The final renal value and verdict are not yet deterministically recomputed from tool outputs.
+- Stage 3 **Ask MedVigil** currently performs pure dense vector retrieval (`pgvector` cosine scan without patient/document filtering or final LLM answer generation).
 - The renal result supports review; it does not replace clinical judgment.
 - Authentication, patient-level authorization, and production PHI controls are not yet implemented.
 

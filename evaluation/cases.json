@@ -1,0 +1,162 @@
+[
+  {
+    "query": "What total daily gabapentin dose range is listed for a creatinine clearance of 20 mL/min?",
+    "expected_chunk_ids": ["94d963c6-0a5e-434d-a5f5-790387945d78"]
+  },
+  {
+    "query": "How does the daily gabapentin dose at a creatinine clearance of 7.5 mL/min compare with the dose at 15 mL/min?",
+    "expected_chunk_ids": ["fc5a52f3-17b4-400f-827e-cdd69d176956"]
+  },
+  {
+    "query": "When replacing gabapentin with another medication, what is the minimum recommended taper duration?",
+    "expected_chunk_ids": ["dacc3dfd-ccc7-4d99-9f36-348f0a524551"]
+  },
+  {
+    "query": "Which category of neuropsychiatric reactions to gabapentin in children with epilepsy includes difficulty concentrating and changes in school performance?",
+    "expected_chunk_ids": ["5fc635ee-8218-4507-8977-79c7264dfe73"]
+  },
+  {
+    "query": "What test can confirm urine protein if a dipstick may be falsely positive after gabapentin is added to other antiseizure medicines?",
+    "expected_chunk_ids": ["b5376b16-7bfe-43e7-8a4a-3b51abcc3485"]
+  },
+  {
+    "query": "Does gabapentin pass into breast milk, and do we know whether it affects the breastfed infant or milk production?",
+    "expected_chunk_ids": ["14fc3ffe-7435-4d0e-8865-e5699afe7ab0"]
+  },
+  {
+    "query": "How does gabapentin's oral bioavailability at 900 mg/day compare with 3,600 mg/day when given in three divided doses?",
+    "expected_chunk_ids": ["1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660"]
+  },
+  {
+    "query": "How did hemodialysis change gabapentin's elimination half-life in adults who produced no urine?",
+    "expected_chunk_ids": ["7cf314a9-1cad-4f47-b582-d4f373fc5e31"]
+  },
+  {
+    "query": "By how much did giving controlled-release morphine two hours before gabapentin change gabapentin's AUC compared with gabapentin alone?",
+    "expected_chunk_ids": ["1983fff6-0b47-43b9-b3bd-93596aae2462"]
+  },
+  {
+    "query": "How soon did weekly average pain scores fall in both controlled studies of gabapentin for postherpetic neuralgia?",
+    "expected_chunk_ids": ["c505e065-1554-47c9-b33f-2c3a2fb30e84"]
+  },
+  {
+    "query": "For adults with painful diabetic neuropathy and creatinine clearance of at least 60 mL/min, what are the starting and maximum three-times-daily doses of pregabalin?",
+    "expected_chunk_ids": ["bd66c087-3ae7-413b-9b4e-f251e60e4d97"]
+  },
+  {
+    "query": "Why does the label give no dosing guidance for adding pregabalin for partial-onset seizures in someone already taking gabapentin?",
+    "expected_chunk_ids": ["247f560d-e46f-4ce2-9ba3-e22be3f3907c"]
+  },
+  {
+    "query": "When can pregabalin be increased above 150 mg twice daily for neuropathic pain associated with spinal cord injury?",
+    "expected_chunk_ids": ["3f187656-f527-45a8-a001-cef530ea5afa"]
+  },
+  {
+    "query": "For an adult on pregabalin 75 mg once daily, what supplemental dose is listed after hemodialysis?",
+    "expected_chunk_ids": ["41d4a454-ebfc-46a3-b505-51a72cb79efd"]
+  },
+  {
+    "query": "Among adults who became sleepy during short-term pregabalin trials, what percentage still had sleepiness at their last dose?",
+    "expected_chunk_ids": ["82312fcc-41e8-4f4a-99d4-753882337c32"]
+  },
+  {
+    "query": "In the pregabalin safety data, how did the rate of peripheral edema compare between patients taking pregabalin alone and those also taking a thiazolidinedione?",
+    "expected_chunk_ids": ["a4706826-b6cf-437d-90f7-9a7ae6039a4d"]
+  },
+  {
+    "query": "In the controlled adult trials, how often did creatine kinase reach at least three times the upper limit of normal with pregabalin versus placebo?",
+    "expected_chunk_ids": ["934be2ab-525b-4db2-a1f0-08e1bc87629f"]
+  },
+  {
+    "query": "By how much did the average PR interval on adult ECGs increase at pregabalin doses of 300 mg/day or more?",
+    "expected_chunk_ids": ["62616a16-f9f6-40b5-81dd-057c227d92b2"]
+  },
+  {
+    "query": "At steady state, how did the concentration of pregabalin in breast milk compare with the concentration in maternal plasma?",
+    "expected_chunk_ids": ["efe0091e-6c59-4d4f-8004-32950c74c6a8"]
+  },
+  {
+    "query": "How does taking pregabalin with food change the time to peak plasma concentration and the total amount absorbed compared with fasting?",
+    "expected_chunk_ids": ["c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488"]
+  },
+  {
+    "query": "How often at a minimum should eGFR be checked once a patient is taking alogliptin/metformin?",
+    "expected_chunk_ids": ["447fad9b-0a8b-4772-a458-049e25de103f"]
+  },
+  {
+    "query": "Why does the alogliptin/metformin label recommend pausing the drug during procedures that require restricting food and fluids?",
+    "expected_chunk_ids": ["3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b"]
+  },
+  {
+    "query": "What mechanism was proposed for the drop in vitamin B12 levels seen during metformin treatment?",
+    "expected_chunk_ids": ["c2d33580-e942-4bf6-a8b1-27366a3416d6"]
+  },
+  {
+    "query": "What acid-base changes can carbonic anhydrase inhibitors such as topiramate cause that raise concern about combining them with alogliptin/metformin?",
+    "expected_chunk_ids": ["9612a440-8927-4cd0-a002-bcf2c79a25f5"]
+  },
+  {
+    "query": "Why can drugs that block OCT2 or MATE transporters raise the risk of lactic acidosis with metformin?",
+    "expected_chunk_ids": ["f304dc95-f052-4d53-a708-48a66dc5a360"]
+  },
+  {
+    "query": "After stopping a corticosteroid in a patient taking alogliptin/metformin, what blood sugar problem does the interaction guidance say to watch for?",
+    "expected_chunk_ids": ["edafaff9-d32d-4202-be81-48f78e2009e8"]
+  },
+  {
+    "query": "What proportion of reported metformin overdose cases involved lactic acidosis?",
+    "expected_chunk_ids": ["acd21555-39fd-4f3c-9695-739c89b1d186"]
+  },
+  {
+    "query": "What effect did food have on peak concentration and overall exposure after a single 850 mg metformin tablet compared with fasting?",
+    "expected_chunk_ids": ["1a7e4cec-33c5-4a62-9b2d-e12b12d65ac5"]
+  },
+  {
+    "query": "How does the elimination half-life of metformin in whole blood compare with its half-life in plasma?",
+    "expected_chunk_ids": ["0b3d00ba-0a49-4f93-ada2-fffe0b002781"]
+  },
+  {
+    "query": "By how much did taking nifedipine with metformin change metformin's AUC and peak plasma concentration compared with metformin alone?",
+    "expected_chunk_ids": ["db646298-a560-466e-af45-0ed5b7549f17"]
+  },
+  {
+    "query": "What time-to-onset range has been reported for acute liver injury with ciprofloxacin?",
+    "expected_chunk_ids": ["387dc224-594a-40bc-a5bc-ebf364772076"]
+  },
+  {
+    "query": "Under what circumstances does the warning allow ciprofloxacin use in a patient with a known aortic aneurysm?",
+    "expected_chunk_ids": ["e7fdc323-bace-40c6-b534-92872e4b4a91"]
+  },
+  {
+    "query": "Which serious reactions have been reported when ciprofloxacin and theophylline were given together?",
+    "expected_chunk_ids": ["82409dd8-708c-473e-ad4a-fb299a7f1be3"]
+  },
+  {
+    "query": "Why should phenytoin levels be checked both while it is given with ciprofloxacin and shortly after ciprofloxacin is stopped?",
+    "expected_chunk_ids": ["0a363797-d756-432d-86a3-47703b4c550e"]
+  },
+  {
+    "query": "What signs should be monitored in a breastfed infant if the mother is taking ciprofloxacin?",
+    "expected_chunk_ids": ["e37cf47c-2beb-4e38-a2c9-fdf4ac2f9f43"]
+  },
+  {
+    "query": "What is the absolute bioavailability of oral ciprofloxacin tablets, and is there substantial loss from first-pass metabolism?",
+    "expected_chunk_ids": ["e2ff5803-69ca-450d-9ae4-3e3d875fea3f"]
+  },
+  {
+    "query": "By about what percentages did probenecid change ciprofloxacin's renal clearance and its concentration in the circulation?",
+    "expected_chunk_ids": ["2468e2ac-8d89-4043-9899-1ba711afe9dd"]
+  },
+  {
+    "query": "By how much did ciprofloxacin raise the peak concentration and AUC of intravenous lidocaine in the volunteer study?",
+    "expected_chunk_ids": ["d2ffc06a-0940-4309-81f6-e4a3f14758cc"]
+  },
+  {
+    "query": "How does metoclopramide change the time to peak concentration and overall bioavailability of oral ciprofloxacin?",
+    "expected_chunk_ids": ["3d21d75d-3278-47a2-ae61-687aa7e3708e"]
+  },
+  {
+    "query": "In the pediatric trial for complicated UTI and pyelonephritis, what were the test-of-cure clinical success rates for ciprofloxacin and the comparator in the per-protocol group?",
+    "expected_chunk_ids": ["9e1eaa42-e96d-4072-88ba-73b87e5a9ea9"]
+  }
+]
