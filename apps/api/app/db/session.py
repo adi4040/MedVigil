@@ -32,9 +32,29 @@ async_session_factory = async_sessionmaker(
 )
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI dependency that yields an active async database session."""
-    async with async_session_factory() as session:
+@lru_cache(maxsize=1)
+def get_paradedb_session_factory() -> async_sessionmaker[AsyncSession]:
+    """Lazily create an async sessionmaker for the ParadeDB BM25 replica."""
+    paradedb_engine = create_async_engine(
+        settings.get_async_paradedb_url(),
+        echo=settings.DEBUG,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+    )
+    return async_sessionmaker(
+        bind=paradedb_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autocommit=False,
+        autoflush=False,
+    )
+
+
+async def _yield_async_session(
+    factory: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[AsyncSession, None]:
+    async with factory() as session:
         try:
             yield session
             await session.commit()
@@ -43,6 +63,18 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
+
+
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    """FastAPI dependency that yields an active async database session."""
+    async for session in _yield_async_session(async_session_factory):
+        yield session
+
+
+async def get_paradedb() -> AsyncGenerator[AsyncSession, None]:
+    """FastAPI dependency that yields an async session bound to ParadeDB."""
+    async for session in _yield_async_session(get_paradedb_session_factory()):
+        yield session
 
 
 @lru_cache(maxsize=1)

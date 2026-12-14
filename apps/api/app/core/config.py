@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = "medv_db"
     DATABASE_URL: Optional[str] = None
 
+    # ParadeDB BM25 Sparse Retrieval Configuration
+    PARADEDB_SERVER: str = "localhost"
+    PARADEDB_PORT: int = 5433
+    PARADEDB_USER: str = "postgres"
+    PARADEDB_PASSWORD: str = "mygoodpassword"
+    PARADEDB_DB: str = "paradedb"
+    PARADEDB_DATABASE_URL: Optional[str] = None
+    PARADEDB_BM25_INDEX_NAME: str = "document_chunks_bm25_idx"
+
     # Supabase S3 Storage Configuration
     SUPABASE_S3_ENDPOINT_URL: Optional[str] = None
     SUPABASE_S3_REGION: str = "us-east-1"
@@ -67,20 +76,33 @@ class Settings(BaseSettings):
     def get_cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
+    @staticmethod
+    def _to_asyncpg_url(url: str) -> str:
+        clean = url.strip()
+        if clean.startswith("postgres://"):
+            return clean.replace("postgres://", "postgresql+asyncpg://", 1)
+        if clean.startswith("postgresql+psycopg://"):
+            return clean.replace("postgresql+psycopg://", "postgresql+asyncpg://", 1)
+        if clean.startswith("postgresql://"):
+            return clean.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return clean
+
     def get_async_database_url(self) -> str:
         """Returns PostgreSQL URL formatted for asyncpg async engine."""
         if self.DATABASE_URL:
-            url = self.DATABASE_URL.strip()
-            if url.startswith("postgres://"):
-                return url.replace("postgres://", "postgresql+asyncpg://", 1)
-            if url.startswith("postgresql+psycopg://"):
-                return url.replace("postgresql+psycopg://", "postgresql+asyncpg://", 1)
-            if url.startswith("postgresql://"):
-                return url.replace("postgresql://", "postgresql+asyncpg://", 1)
-            return url
+            return self._to_asyncpg_url(self.DATABASE_URL)
         return (
             f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
             f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        )
+
+    def get_async_paradedb_url(self) -> str:
+        """Returns ParadeDB URL formatted for asyncpg async engine."""
+        if self.PARADEDB_DATABASE_URL:
+            return self._to_asyncpg_url(self.PARADEDB_DATABASE_URL)
+        return (
+            f"postgresql+asyncpg://{self.PARADEDB_USER}:{self.PARADEDB_PASSWORD}"
+            f"@{self.PARADEDB_SERVER}:{self.PARADEDB_PORT}/{self.PARADEDB_DB}"
         )
 
     def get_sync_database_url(self) -> str:

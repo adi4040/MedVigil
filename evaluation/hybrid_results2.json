@@ -1,0 +1,771 @@
+﻿{
+  "top_k": 5,
+  "cases": [
+    {
+      "query": "gabapentin CLCr > 15 to 29 200 to 700 BID",
+      "expected_chunk_ids": [
+        "94d963c6-0a5e-434d-a5f5-790387945d78"
+      ],
+      "retrieved_chunk_ids": [
+        "94d963c6-0a5e-434d-a5f5-790387945d78",
+        "43846339-2df9-4812-9cca-336e7949a3a6",
+        "a243c080-8953-4d76-a274-da85b969d61e",
+        "fc5a52f3-17b4-400f-827e-cdd69d176956",
+        "4e17a293-c732-4b19-9997-e92263a8f111"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Cockcroft Gault CLCr 7.5 mL/min 0.85 female",
+      "expected_chunk_ids": [
+        "fc5a52f3-17b4-400f-827e-cdd69d176956"
+      ],
+      "retrieved_chunk_ids": [
+        "fc5a52f3-17b4-400f-827e-cdd69d176956",
+        "94d963c6-0a5e-434d-a5f5-790387945d78",
+        "43846339-2df9-4812-9cca-336e7949a3a6",
+        "c73f9549-bd16-4b80-a83b-d34eca5a8c3f",
+        "a243c080-8953-4d76-a274-da85b969d61e"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "gabapentin 2.5 swallowed whole taper 1 week",
+      "expected_chunk_ids": [
+        "dacc3dfd-ccc7-4d99-9f36-348f0a524551"
+      ],
+      "retrieved_chunk_ids": [
+        "dacc3dfd-ccc7-4d99-9f36-348f0a524551",
+        "84f93563-59ef-4719-ab23-a4bdee210d8a",
+        "2b905ed4-8d04-4756-a687-7a36dc9006ff",
+        "b2e95edb-19b4-4ca2-b97e-c56c75e231e7",
+        "c31d6966-f057-4261-b50f-efab33f64d43"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.8 emotional lability 6% hostility 5.2% hyperkinesia thought disorder",
+      "expected_chunk_ids": [
+        "5fc635ee-8218-4507-8977-79c7264dfe73"
+      ],
+      "retrieved_chunk_ids": [
+        "366836e2-287c-45aa-be06-ccfbce487f4b",
+        "ac2392d6-7088-4874-b83c-2b4394885f04",
+        "5fc635ee-8218-4507-8977-79c7264dfe73",
+        "7c51efbd-ae32-44a0-bd58-f14b81760a37",
+        "b26302c5-06f7-4206-8e22-f4db27fa9d18"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 0.3333333333333333,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Ames N-Multistix SG sulfosalicylic acid",
+      "expected_chunk_ids": [
+        "b5376b16-7bfe-43e7-8a4a-3b51abcc3485"
+      ],
+      "retrieved_chunk_ids": [
+        "b5376b16-7bfe-43e7-8a4a-3b51abcc3485",
+        "b8989b8e-0ef4-46a6-b374-4fc0d428d27b",
+        "29669e7a-864b-4237-87c4-fa187ba54ccf",
+        "4769282e-bd70-4947-a3ee-67440c73031b",
+        "788ec775-f648-47cd-a5f1-b3971a34808a"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "gabapentin secreted human milk milk production",
+      "expected_chunk_ids": [
+        "14fc3ffe-7435-4d0e-8865-e5699afe7ab0"
+      ],
+      "retrieved_chunk_ids": [
+        "14fc3ffe-7435-4d0e-8865-e5699afe7ab0",
+        "efe0091e-6c59-4d4f-8004-32950c74c6a8",
+        "13019063-0236-43d6-bd64-feb8f53c06d9",
+        "036e018d-0802-4205-9da6-430e9278d032",
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "gabapentin \u03b12\u03b4 60% 47% 34% 33% 27% 4800 mg/day",
+      "expected_chunk_ids": [
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660"
+      ],
+      "retrieved_chunk_ids": [
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660",
+        "383aeba2-d5ec-4b61-bd21-154dd3fef914",
+        "591b4f2d-9d05-4213-a12b-755a9f56acf1",
+        "6adeb2fa-3e6f-498c-8be0-4a08d143ad4c",
+        "d861f129-f6c8-4c97-ba4d-c304e42dfcec"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "gabapentin anuric 132 hours dialysis 3.8 hours",
+      "expected_chunk_ids": [
+        "7cf314a9-1cad-4f47-b582-d4f373fc5e31"
+      ],
+      "retrieved_chunk_ids": [
+        "7cf314a9-1cad-4f47-b582-d4f373fc5e31",
+        "1a5ef09d-9cff-4b0a-9faa-9b1d90ad6660",
+        "fc5a52f3-17b4-400f-827e-cdd69d176956",
+        "b5376b16-7bfe-43e7-8a4a-3b51abcc3485",
+        "88a7292b-7e46-4ede-bdcf-ffdb47fd6239"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "60 mg controlled-release morphine 600 mg gabapentin AUC 44%",
+      "expected_chunk_ids": [
+        "1983fff6-0b47-43b9-b3bd-93596aae2462"
+      ],
+      "retrieved_chunk_ids": [
+        "1983fff6-0b47-43b9-b3bd-93596aae2462",
+        "b5376b16-7bfe-43e7-8a4a-3b51abcc3485",
+        "c94ae304-b567-4aac-ae50-8ea82c71ed12",
+        "591b4f2d-9d05-4213-a12b-755a9f56acf1",
+        "383aeba2-d5ec-4b61-bd21-154dd3fef914"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "14.1 11-point numeric pain rating ITT >= 50% Week 1",
+      "expected_chunk_ids": [
+        "c505e065-1554-47c9-b33f-2c3a2fb30e84"
+      ],
+      "retrieved_chunk_ids": [
+        "75b0820b-97a6-431e-befa-8967e804f916",
+        "f14e0145-b549-45d6-84e7-dc4dbabc2135",
+        "35646c96-5739-4095-97bc-dabf92fc7fb6",
+        "5f93e137-e156-4eb5-b553-865bc6b80991",
+        "0141a881-0116-4b17-be9a-a59f19c8ee62"
+      ],
+      "metrics": {
+        "hit_rate": 0.0,
+        "mrr": 0.0,
+        "precision": 0.0,
+        "recall": 0.0
+      }
+    },
+    {
+      "query": "pregabalin 2.2 diabetic peripheral neuropathy 50 mg 100 mg TID 600 mg/day",
+      "expected_chunk_ids": [
+        "bd66c087-3ae7-413b-9b4e-f251e60e4d97"
+      ],
+      "retrieved_chunk_ids": [
+        "bd66c087-3ae7-413b-9b4e-f251e60e4d97",
+        "75b0820b-97a6-431e-befa-8967e804f916",
+        "f14e0145-b549-45d6-84e7-dc4dbabc2135",
+        "41d4a454-ebfc-46a3-b505-51a72cb79efd",
+        "932cad73-6c21-4900-860c-50122e3c3123"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "pregabalin 2.4 adjunctive gabapentin partial-onset seizures",
+      "expected_chunk_ids": [
+        "247f560d-e46f-4ce2-9ba3-e22be3f3907c"
+      ],
+      "retrieved_chunk_ids": [
+        "247f560d-e46f-4ce2-9ba3-e22be3f3907c",
+        "8830fb65-72a8-413d-b04a-23ea5631b65a",
+        "1965670e-6033-46e1-8482-ec7ab10db4ab",
+        "335f8f14-a190-4f57-b0d9-2a81cc49d9d0",
+        "ce10cd88-888f-48c7-ad9b-1cc88c53dd4b"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "pregabalin 2.6 spinal cord injury 75 mg BID 150 mg 2 to 3 weeks",
+      "expected_chunk_ids": [
+        "3f187656-f527-45a8-a001-cef530ea5afa"
+      ],
+      "retrieved_chunk_ids": [
+        "3f187656-f527-45a8-a001-cef530ea5afa",
+        "b96d13e7-f4e0-4ab8-8315-f8dbfd4880ac",
+        "b2e95edb-19b4-4ca2-b97e-c56c75e231e7",
+        "932cad73-6c21-4900-860c-50122e3c3123",
+        "afb33a0a-0962-40f0-b78a-13460ef33c5e"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Table 2 pregabalin 75 mg QD supplementary hemodialysis 100 mg 150 mg",
+      "expected_chunk_ids": [
+        "41d4a454-ebfc-46a3-b505-51a72cb79efd"
+      ],
+      "retrieved_chunk_ids": [
+        "41d4a454-ebfc-46a3-b505-51a72cb79efd",
+        "b2ba2bb9-441d-4ccb-bf38-d4b4069d456e",
+        "932cad73-6c21-4900-860c-50122e3c3123",
+        "ac6f7f04-e117-4236-9523-b9087bac0d6f",
+        "bc2d29bb-55bb-4dd3-8a17-cd8dd6f60d53"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.6 pregabalin dizziness 30% somnolence 23% 42% last dose",
+      "expected_chunk_ids": [
+        "82312fcc-41e8-4f4a-99d4-753882337c32"
+      ],
+      "retrieved_chunk_ids": [
+        "82312fcc-41e8-4f4a-99d4-753882337c32",
+        "09c42c9a-4f6f-48cb-acf6-e2a168e7cee1",
+        "14b8916a-f341-408c-a79e-6ba25e49bc3f",
+        "9ea55c52-4468-4252-a9e0-fe02a6f599dd",
+        "ac6f7f04-e117-4236-9523-b9087bac0d6f"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "pregabalin thiazolidinedione peripheral edema 19% 23/120 NYHA Class III IV",
+      "expected_chunk_ids": [
+        "a4706826-b6cf-437d-90f7-9a7ae6039a4d"
+      ],
+      "retrieved_chunk_ids": [
+        "a4706826-b6cf-437d-90f7-9a7ae6039a4d",
+        "feae4013-4cab-45fb-9b6e-258bd7d36391",
+        "bfd076a1-6b1d-4af4-97aa-8752f9994d8f",
+        "14b8916a-f341-408c-a79e-6ba25e49bc3f",
+        "bc2d29bb-55bb-4dd3-8a17-cd8dd6f60d53"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.11 pregabalin creatine kinase 60 U/L 1.5% rhabdomyolysis",
+      "expected_chunk_ids": [
+        "934be2ab-525b-4db2-a1f0-08e1bc87629f"
+      ],
+      "retrieved_chunk_ids": [
+        "934be2ab-525b-4db2-a1f0-08e1bc87629f",
+        "63b243ad-4469-4b44-b068-89b66925aa9d",
+        "37d81dd1-ba62-4df5-9f5c-0c1548209618",
+        "a4706826-b6cf-437d-90f7-9a7ae6039a4d",
+        "1fb24251-9e08-47c2-870d-05e4dc8db564"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.13 pregabalin PR interval 3 to 6 msec 200 msec AV block",
+      "expected_chunk_ids": [
+        "62616a16-f9f6-40b5-81dd-057c227d92b2"
+      ],
+      "retrieved_chunk_ids": [
+        "62616a16-f9f6-40b5-81dd-057c227d92b2",
+        "ee8f9c31-3ece-4169-82af-96ad5641adfd",
+        "3c5f56cc-e34f-4700-ac80-eeef2865b0ce",
+        "ac2392d6-7088-4874-b83c-2b4394885f04",
+        "ef6d7ef2-5ca1-4d41-9880-2bcf37050523"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "8.2 pregabalin breast milk 76% maternal plasma 0.31 mg/kg/day",
+      "expected_chunk_ids": [
+        "efe0091e-6c59-4d4f-8004-32950c74c6a8"
+      ],
+      "retrieved_chunk_ids": [
+        "efe0091e-6c59-4d4f-8004-32950c74c6a8",
+        "6aaacf62-a930-401c-acd2-2e14db169dfa",
+        "a97376c2-13d8-4b0a-bd2e-913153b0f258",
+        "c12721bb-ec55-49c3-ba08-dc9756125556",
+        "c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "pregabalin system L transporter 0.5 L/kg N-methylated 0.9%",
+      "expected_chunk_ids": [
+        "c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488"
+      ],
+      "retrieved_chunk_ids": [
+        "c3f0d5d9-60f2-4db2-b5e8-b7db23bd9488",
+        "4f991ea6-a20b-4619-9ca1-09d9066450d5",
+        "a1fe938b-3efa-4d60-8ae3-cbb869cb0bec",
+        "5859d8f3-ccb8-40de-862c-358e8b4b06a2",
+        "9cc903f3-32be-4027-9e63-e1c0f9c251b0"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "alogliptin metformin 5.1 eGFR < 30 30 to 60 annually",
+      "expected_chunk_ids": [
+        "447fad9b-0a8b-4772-a458-049e25de103f"
+      ],
+      "retrieved_chunk_ids": [
+        "447fad9b-0a8b-4772-a458-049e25de103f",
+        "f771f283-1704-4e4b-97d0-d0f074bc91cd",
+        "95683ccc-1616-4f41-b79c-e0a9d1072c85",
+        "9b397227-2f31-4255-b134-dd49b5f25fab",
+        "0c62ca36-eca4-45f6-943d-f11b5daeb4d3"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "iodinated contrast 48 hours eGFR 30 60 restricted food fluid",
+      "expected_chunk_ids": [
+        "3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b"
+      ],
+      "retrieved_chunk_ids": [
+        "3c1d7fd1-dd6e-40ff-a2d9-678c078d0b3b",
+        "f771f283-1704-4e4b-97d0-d0f074bc91cd",
+        "447fad9b-0a8b-4772-a458-049e25de103f",
+        "9b397227-2f31-4255-b134-dd49b5f25fab",
+        "95683ccc-1616-4f41-b79c-e0a9d1072c85"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.6 vitamin B12 intrinsic factor 7% 29 week arthralgia",
+      "expected_chunk_ids": [
+        "c2d33580-e942-4bf6-a8b1-27366a3416d6"
+      ],
+      "retrieved_chunk_ids": [
+        "c2d33580-e942-4bf6-a8b1-27366a3416d6",
+        "2349d129-6562-4e4b-870c-177fe86ad085",
+        "9ad9b392-7f1a-4d86-a677-8a71558da5b7",
+        "d7a3f7cc-d0c0-4797-9496-a34487059db3",
+        "adeda549-ca10-4ff8-b445-77f7ad2e1b6b"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "topiramate zonisamide acetazolamide dichlorphenamide non-anion gap hyperchloremic",
+      "expected_chunk_ids": [
+        "9612a440-8927-4cd0-a002-bcf2c79a25f5"
+      ],
+      "retrieved_chunk_ids": [
+        "9612a440-8927-4cd0-a002-bcf2c79a25f5",
+        "de1459bb-a7fc-429f-952e-b9308fb92286",
+        "6c5b3ab7-345d-4fdc-8cd0-975951fdb714",
+        "75a1f090-3506-4a2b-b9e1-981b08d93976",
+        "043f922a-1de2-4054-b720-b2c5fcba56bc"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "OCT2 MATE ranolazine vandetanib dolutegravir cimetidine",
+      "expected_chunk_ids": [
+        "f304dc95-f052-4d53-a708-48a66dc5a360"
+      ],
+      "retrieved_chunk_ids": [
+        "f304dc95-f052-4d53-a708-48a66dc5a360",
+        "db646298-a560-466e-af45-0ed5b7549f17",
+        "dde2a435-f151-419b-8599-292360dcaa46",
+        "136a2f31-4a58-4ca5-b58e-41db12542b7f",
+        "1983fff6-0b47-43b9-b3bd-93596aae2462"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "thiazides corticosteroids phenothiazines nicotinic acid hypoglycemia",
+      "expected_chunk_ids": [
+        "edafaff9-d32d-4202-be81-48f78e2009e8"
+      ],
+      "retrieved_chunk_ids": [
+        "edafaff9-d32d-4202-be81-48f78e2009e8",
+        "b6808628-8bf6-4fa3-87a7-4aa276147a8d",
+        "11886857-bba1-4378-ad85-f4740dc067a5",
+        "0bcc17e1-cd52-477d-a973-6d1064b6821d",
+        "95284fe3-50cd-490d-a7e6-e2293cfd38f0"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "10 OVERDOSAGE 50 grams 32% 7% 170 mL/min 1-800-222-1222",
+      "expected_chunk_ids": [
+        "acd21555-39fd-4f3c-9695-739c89b1d186"
+      ],
+      "retrieved_chunk_ids": [
+        "acd21555-39fd-4f3c-9695-739c89b1d186",
+        "c31d6966-f057-4261-b50f-efab33f64d43",
+        "ee8f9c31-3ece-4169-82af-96ad5641adfd",
+        "4802eef0-db3f-47dc-972c-ba93a9572f43",
+        "b020ea77-b23e-4743-836b-e8d413994dab"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "850 mg metformin food 40% Cmax 25% AUC 35-minute",
+      "expected_chunk_ids": [
+        "1a7e4cec-33c5-4a62-9b2d-e12b12d65ac5"
+      ],
+      "retrieved_chunk_ids": [
+        "1a7e4cec-33c5-4a62-9b2d-e12b12d65ac5",
+        "db646298-a560-466e-af45-0ed5b7549f17",
+        "136a2f31-4a58-4ca5-b58e-41db12542b7f",
+        "6d53f4a3-b6a0-424c-be1b-449752d2b2fa",
+        "950b62f1-2b9f-4265-b104-f475ecb28fec"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "metformin blood 17.6 hours erythrocyte mass plasma 6.2 hours 3.5 times",
+      "expected_chunk_ids": [
+        "0b3d00ba-0a49-4f93-ada2-fffe0b002781"
+      ],
+      "retrieved_chunk_ids": [
+        "0b3d00ba-0a49-4f93-ada2-fffe0b002781",
+        "de1459bb-a7fc-429f-952e-b9308fb92286",
+        "03fc6782-dcda-4b22-9e20-654b10d1c0e4",
+        "8a8fa1a8-8a13-4ad7-84c5-72e2faded217",
+        "cb78211f-4a00-4e93-8f20-7b8f1c0100fb"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Table 4 metformin glyburide furosemide nifedipine 1.16 1.21 propranolol ibuprofen",
+      "expected_chunk_ids": [
+        "db646298-a560-466e-af45-0ed5b7549f17"
+      ],
+      "retrieved_chunk_ids": [
+        "db646298-a560-466e-af45-0ed5b7549f17",
+        "136a2f31-4a58-4ca5-b58e-41db12542b7f",
+        "de1459bb-a7fc-429f-952e-b9308fb92286",
+        "3432141d-610c-46c7-baa4-c317197d9eaf",
+        "d861f129-f6c8-4c97-ba4d-c304e42dfcec"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.8 ciprofloxacin hepatotoxicity 1-39 days hepatocellular cholestatic 55 years",
+      "expected_chunk_ids": [
+        "387dc224-594a-40bc-a5bc-ebf364772076"
+      ],
+      "retrieved_chunk_ids": [
+        "387dc224-594a-40bc-a5bc-ebf364772076",
+        "fb7d169e-3ed7-4a6f-b1f1-586dff47efcb",
+        "44a46bfa-b156-41b4-9ac6-70f624c743c8",
+        "59b1f267-74ad-4f87-b719-e5ccce51b3ee",
+        "b3034dbc-d31c-4422-b433-f45c260beb4a"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.9 ciprofloxacin aortic aneurysm dissection two months",
+      "expected_chunk_ids": [
+        "e7fdc323-bace-40c6-b534-92872e4b4a91"
+      ],
+      "retrieved_chunk_ids": [
+        "e7fdc323-bace-40c6-b534-92872e4b4a91",
+        "e2a12b77-3398-4f3a-911f-3e9fc18abda3",
+        "de53a8b7-d74c-44f1-b5b8-f5cf9eb58b5e",
+        "ffaeb190-933a-4ca4-b924-2f8dc56405e2",
+        "59b1f267-74ad-4f87-b719-e5ccce51b3ee"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "5.10 ciprofloxacin theophylline cardiac arrest status epilepticus",
+      "expected_chunk_ids": [
+        "82409dd8-708c-473e-ad4a-fb299a7f1be3"
+      ],
+      "retrieved_chunk_ids": [
+        "82409dd8-708c-473e-ad4a-fb299a7f1be3",
+        "0a363797-d756-432d-86a3-47703b4c550e",
+        "3bb55689-3cd7-44d8-916c-0d5a008758f5",
+        "78fb0d7c-578d-4220-89b6-b88f09429487",
+        "12ba96cd-8f10-49c4-a480-c852b070c1d2"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "tizanidine contraindicated glimepiride phenytoin QT class IA III",
+      "expected_chunk_ids": [
+        "0a363797-d756-432d-86a3-47703b4c550e"
+      ],
+      "retrieved_chunk_ids": [
+        "0a363797-d756-432d-86a3-47703b4c550e",
+        "b46b6d93-33b3-4287-9377-39ee68f7af16",
+        "126772e4-35fe-4f70-a454-bb54702491f9",
+        "a506750f-db79-457c-ab7c-5931e08ecd87",
+        "8ae33d17-6d48-4114-9616-ce5f1bf0d659"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "ciprofloxacin intestinal flora loose bloody stools candidiasis thrush diaper rash",
+      "expected_chunk_ids": [
+        "e37cf47c-2beb-4e38-a2c9-fdf4ac2f9f43"
+      ],
+      "retrieved_chunk_ids": [
+        "e37cf47c-2beb-4e38-a2c9-fdf4ac2f9f43",
+        "2519165f-60ff-423e-8c3b-d7044f05ff9f",
+        "44a46bfa-b156-41b4-9ac6-70f624c743c8",
+        "f79f617d-58cd-4da4-82ae-d29e9d294a16",
+        "de53a8b7-d74c-44f1-b5b8-f5cf9eb58b5e"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "ciprofloxacin oral bioavailability 70% first pass Table 12 250 mg 1000 mg",
+      "expected_chunk_ids": [
+        "e2ff5803-69ca-450d-9ae4-3e3d875fea3f"
+      ],
+      "retrieved_chunk_ids": [
+        "e2ff5803-69ca-450d-9ae4-3e3d875fea3f",
+        "d0e81f31-4b21-46b0-ab0f-48d7b40a67d4",
+        "2468e2ac-8d89-4043-9899-1ba711afe9dd",
+        "ee3736fd-2bf7-4ac0-8f5d-79a48d4af447",
+        "cd954fb4-add1-4549-85e5-4b6b138bccb4"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "ciprofloxacin 200 mcg/mL 30 mcg/mL 300 mL/minute probenecid 50%",
+      "expected_chunk_ids": [
+        "2468e2ac-8d89-4043-9899-1ba711afe9dd"
+      ],
+      "retrieved_chunk_ids": [
+        "2468e2ac-8d89-4043-9899-1ba711afe9dd",
+        "d0e81f31-4b21-46b0-ab0f-48d7b40a67d4",
+        "316763e3-11ca-433e-9252-049908855792",
+        "d1bc8d63-fa4c-4ac2-9e0e-258a7e758f51",
+        "c6b75739-30af-4430-abea-1de8972e9ee3"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "ciprofloxacin 1.5 mg/kg IV lidocaine 500 mg BID 12% 26%",
+      "expected_chunk_ids": [
+        "d2ffc06a-0940-4309-81f6-e4a3f14758cc"
+      ],
+      "retrieved_chunk_ids": [
+        "d2ffc06a-0940-4309-81f6-e4a3f14758cc",
+        "ee3736fd-2bf7-4ac0-8f5d-79a48d4af447",
+        "226cffca-8d72-4515-aed7-70d6fe63ccf5",
+        "316763e3-11ca-433e-9252-049908855792",
+        "0823bcba-1558-425a-846b-58066801b68c"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "metoclopramide ciprofloxacin accelerates absorption",
+      "expected_chunk_ids": [
+        "3d21d75d-3278-47a2-ae61-687aa7e3708e"
+      ],
+      "retrieved_chunk_ids": [
+        "3d21d75d-3278-47a2-ae61-687aa7e3708e",
+        "c6b75739-30af-4430-abea-1de8972e9ee3",
+        "cd954fb4-add1-4549-85e5-4b6b138bccb4",
+        "3bb55689-3cd7-44d8-916c-0d5a008758f5",
+        "e2ff5803-69ca-450d-9ae4-3e3d875fea3f"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    },
+    {
+      "query": "Table 15 337 352 95.7% 202/211 92.6% 214/231 84.4% Escherichia coli",
+      "expected_chunk_ids": [
+        "9e1eaa42-e96d-4072-88ba-73b87e5a9ea9"
+      ],
+      "retrieved_chunk_ids": [
+        "9e1eaa42-e96d-4072-88ba-73b87e5a9ea9",
+        "a3fce674-e99a-4fc6-888f-bd2df58bab03",
+        "d973a54d-282b-41b0-8dfa-99973f43c704",
+        "27d9be38-46c0-4dc8-8c77-87d65a8e6488",
+        "19b79754-ab7b-4b81-8321-76770f858d58"
+      ],
+      "metrics": {
+        "hit_rate": 1.0,
+        "mrr": 1.0,
+        "precision": 0.2,
+        "recall": 1.0
+      }
+    }
+  ],
+  "mean_metrics": {
+    "hit_rate": 0.975,
+    "mrr": 0.9583333333333334,
+    "precision": 0.195,
+    "recall": 0.975
+  }
+}

@@ -17,11 +17,11 @@
 
 ## What It Does
 
-| Stage | Purpose | Result |
-| --- | --- | --- |
-| **Stage 1: Medical Gap Analyzer** | Compares a clinical note with a policy rubric. | Criterion-level `met`, `unclear`, or `missing` findings with supporting evidence. |
-| **Stage 2: Renal Safety Auditor** | Checks a prescribed daily dose against patient renal data and stored dosing guidelines. | `safe`, `dose_adjustment_required`, or `insufficient_data` with rationale and tool trace. |
-| **Stage 3: Clinical Document RAG (Ask MedVigil)** | Ingests FDA labels/clinical PDFs into `pgvector` and runs semantic chunk retrieval. | Top-`k` relevant chunks ranked by cosine similarity with document name, section, and page metadata. |
+| Stage                                             | Purpose                                                                                 | Result                                                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Stage 1: Medical Gap Analyzer**                 | Compares a clinical note with a policy rubric.                                          | Criterion-level `met`, `unclear`, or `missing` findings with supporting evidence.                   |
+| **Stage 2: Renal Safety Auditor**                 | Checks a prescribed daily dose against patient renal data and stored dosing guidelines. | `safe`, `dose_adjustment_required`, or `insufficient_data` with rationale and tool trace.           |
+| **Stage 3: Clinical Document RAG (Ask MedVigil)** | Ingests FDA labels/clinical PDFs into `pgvector` and runs semantic chunk retrieval.     | Top-`k` relevant chunks ranked by cosine similarity with document name, section, and page metadata. |
 
 ## Architecture
 
@@ -73,11 +73,11 @@ flowchart TD
 
 ### Agent Tools
 
-| Tool | Responsibility |
-| --- | --- |
-| `get_renal_metric` | Finds the medication and its renal dosing brackets. |
-| `fetch_patient_crcl` | Retrieves the latest non-null SCr and eGFR values. |
-| `calculate_crcl` | Calculates Cockcroft-Gault CrCl from database demographics and SCr. |
+| Tool                 | Responsibility                                                      |
+| -------------------- | ------------------------------------------------------------------- |
+| `get_renal_metric`   | Finds the medication and its renal dosing brackets.                 |
+| `fetch_patient_crcl` | Retrieves the latest non-null SCr and eGFR values.                  |
+| `calculate_crcl`     | Calculates Cockcroft-Gault CrCl from database demographics and SCr. |
 
 ### Implemented V1 Guardrails
 
@@ -95,15 +95,15 @@ Evaluated with `scripts/benchmark_renal.py` against the 15 synthetic scenarios i
 
 **Run Configuration:** `gemini-3.5-flash-lite` | `temperature = 0.0` | `4.5s` inter-case delay | exponential backoff (`max_retries=5`, `base_delay=2.0s`, `max_delay=45.0s`)
 
-| Metric | Result | Notes |
-| --- | --- | --- |
-| **Completed / Errored Cases** | **15 / 15 completed** (`0` API errors) | 1 transient `ServerError` recovered automatically via backoff retry |
-| **Task Pass/Fail Rate** | **15 / 15 (100.0%)** | Exact match against expected `safe`, `dose_adjustment_required`, and `insufficient_data` verdicts |
-| **Tool Selection Accuracy** | **15 / 15 (100.0%)** | Exact ordered tool sequence (`tools_called == expected_tools`) on all 15 cases |
-| **Average Steps per Case** | **3.47** | `4` steps for CrCl cases, `3` for eGFR / Step-2 halts, `2` for Step-1 unknown-drug halt |
-| **Average Latency** | **12.586s** (`188.793s` total) | Per-case agent execution time (excluding inter-case rate-limit sleep) |
-| **Total Tokens** | **131,211** (`127,386` in / `3,825` out) | Summed from `response.usage_metadata` across all model turns |
-| **Estimated Cost (USD)** | **`$0.047778`** (`$0.038216` in / `$0.009562` out) | Priced at `$0.30` / 1M input tokens and `$2.50` / 1M output tokens |
+| Metric                        | Result                                             | Notes                                                                                             |
+| ----------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Completed / Errored Cases** | **15 / 15 completed** (`0` API errors)             | 1 transient `ServerError` recovered automatically via backoff retry                               |
+| **Task Pass/Fail Rate**       | **15 / 15 (100.0%)**                               | Exact match against expected `safe`, `dose_adjustment_required`, and `insufficient_data` verdicts |
+| **Tool Selection Accuracy**   | **15 / 15 (100.0%)**                               | Exact ordered tool sequence (`tools_called == expected_tools`) on all 15 cases                    |
+| **Average Steps per Case**    | **3.47**                                           | `4` steps for CrCl cases, `3` for eGFR / Step-2 halts, `2` for Step-1 unknown-drug halt           |
+| **Average Latency**           | **12.586s** (`188.793s` total)                     | Per-case agent execution time (excluding inter-case rate-limit sleep)                             |
+| **Total Tokens**              | **131,211** (`127,386` in / `3,825` out)           | Summed from `response.usage_metadata` across all model turns                                      |
+| **Estimated Cost (USD)**      | **`$0.047778`** (`$0.038216` in / `$0.009562` out) | Priced at `$0.30` / 1M input tokens and `$2.50` / 1M output tokens                                |
 
 Run the Stage 2 benchmark locally:
 
@@ -146,36 +146,65 @@ flowchart LR
 
 ### Implementation Details
 
-| Component | Implementation |
-| --- | --- |
-| **Content Deduplication** | `register_upload` keys S3 objects and `document_contents` by `sha256` under row locks (`SELECT ... FOR UPDATE`), so duplicate uploads share one parse/embedding lifecycle and get individual `UploadedDocument` receipts. |
+| Component                     | Implementation                                                                                                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Content Deduplication**     | `register_upload` keys S3 objects and `document_contents` by `sha256` under row locks (`SELECT ... FOR UPDATE`), so duplicate uploads share one parse/embedding lifecycle and get individual `UploadedDocument` receipts.                  |
 | **Parsing & Hybrid Chunking** | `DoclingPdfParser` (`TableFormerMode.FAST`, `do_ocr=False`) preserves layout and tables; `DoclingHybridChunker` (`MarkdownTableSerializer`, `all-MiniLM-L6-v2` tokenizer) caps chunks at `512` tokens (reserving `32` tokens for context). |
-| **Contextual Prefixing** | `extract_document_context` extracts `drug_name` and `document_title` (skipping FDA boilerplate) and prepends `[Drug: ... \| Title: ... \| Section: ...]` to chunk text before embedding. |
-| **Resumable Embeddings** | `EmbeddingJobStore` processes `EMBEDDING_BATCH_SIZE=32` chunks at `EMBEDDING_CONCURRENCY=8` using leasing locks (`ix_document_chunks_missing_embedding`), supporting **Continue** / **Cancel** controls and `pnpm embeddings:backfill`. |
-| **Cosine Similarity Search** | `search_similar_chunks` executes `DocumentChunk.embedding.cosine_distance(...)` (`<=>`) inside PostgreSQL against `ingestion_status = 'ready'` chunks, returning top-`k` `MatchedChunkOut` records. |
+| **Contextual Prefixing**      | `extract_document_context` extracts `drug_name` and `document_title` (skipping FDA boilerplate) and prepends `[Drug: ... \| Title: ... \| Section: ...]` to chunk text before embedding.                                                   |
+| **Resumable Embeddings**      | `EmbeddingJobStore` processes `EMBEDDING_BATCH_SIZE=32` chunks at `EMBEDDING_CONCURRENCY=8` using leasing locks (`ix_document_chunks_missing_embedding`), supporting **Continue** / **Cancel** controls and `pnpm embeddings:backfill`.    |
+| **Cosine Similarity Search**  | `search_similar_chunks` executes `DocumentChunk.embedding.cosine_distance(...)` (`<=>`) inside PostgreSQL against `ingestion_status = 'ready'` chunks, returning top-`k` `MatchedChunkOut` records.                                        |
+| **Sparse BM25 Search**        | `fetch_sparse_candidates` queries the ParadeDB replica with `WHERE content @@@ :query` and `paradedb.score(id)`; the replica is filled by PostgreSQL logical replication, and `pnpm search:index` idempotently provisions the `bm25` index while `/api/v1/ready` fails when it is missing. |
 
 ### Stage 3 Retrieval Benchmark Results
 
-Evaluated with `evaluation/retrieval.py` (`LlamaIndex` ID-based retriever metrics, no LLM judge) across **40 queries** (`10` each across 4 embedded FDA medication labels) at **`top_k = 5`** (full output in [evaluation/results.json](evaluation/results.json)):
+Evaluated with `evaluation/retrieval.py` (`LlamaIndex` ID-based retriever metrics, no LLM judge) across **40 queries** (`10` each across 4 embedded FDA medication labels) at **`top_k = 5`** (full output in [evaluation/dense_results.json](evaluation/dense_results.json)):
 
-| Metric | Dense vector search | Notes |
-| --- | --- | --- |
-| **Hit Rate** | **1.000** (`40 / 40`) | Expected chunk appeared in top 5 for every query |
-| **MRR (Mean Reciprocal Rank)** | **0.9146** | High first-hit ranking across queries |
-| **Recall@5** | **1.000** | All expected chunks retrieved within top 5 |
+| Metric                         | Dense vector search   | Notes                                            |
+| ------------------------------ | --------------------- | ------------------------------------------------ |
+| **Hit Rate**                   | **1.000** (`40 / 40`) | Expected chunk appeared in top 5 for every query |
+| **MRR (Mean Reciprocal Rank)** | **0.9146**            | High first-hit ranking across queries            |
+| **Recall@5**                   | **1.000**             | All expected chunks retrieved within top 5       |
 
 #### Dense vs. Sparse-Keyword Query Stress Test (Why Hybrid Search Matters)
 
 - **Why:** Dense embeddings capture clinical paraphrases well, but can smooth over exact tokens (section numbers, table IDs, proprietary lab assays, drug transporters, and numeric thresholds). We wanted to isolate where dense-only retrieval fails on keyword-heavy queries before adding sparse + dense hybrid search.
-- **How:** Using the exact same `40` `expected_chunk_ids` from [evaluation/cases.json](evaluation/cases.json), we rewrote every natural-language question into terse, sparse-keyword queries in [evaluation/cases2.json](evaluation/cases2.json) and ran `evaluation/retrieval.py` (`top_k = 5`) against `POST /api/v1/ask/search` ([evaluation/results2.json](evaluation/results2.json)).
+- **How:** Using the exact same `40` `expected_chunk_ids` from [evaluation/cases.json](evaluation/cases.json), we rewrote every natural-language question into terse, sparse-keyword queries in [evaluation/cases2.json](evaluation/cases2.json) and ran `evaluation/retrieval.py` (`top_k = 5`) against `POST /api/v1/ask/search` ([evaluation/dense_results2.json](evaluation/dense_results2.json)).
 
-| Metric | `cases.json` (Natural Language — Dense Search) | `cases2.json` (Sparse/Keyword — Dense Search) | Delta |
+| Metric       | `cases.json` (Natural Language, Dense Search)  | `cases2.json` (Sparse/Keyword, Dense Search)  | Delta     |
+| ------------ | ---------------------------------------------- | --------------------------------------------- | --------- |
+| **Hit Rate** | **1.000** (`40 / 40`)                          | **0.950** (`38 / 40`)                         | `-0.050`  |
+| **MRR**      | **0.9146**                                     | **0.8458**                                    | `-0.0688` |
+| **Recall@5** | **1.000**                                      | **0.950**                                     | `-0.050`  |
+
+- **What we learned:** Switching from prose questions to exact keyword queries caused **10 of 40** queries to miss Rank #1 (**2 complete top-5 misses** on `5.8 emotional lability 6% hostility 5.2% hyperkinesia thought disorder` and `14.1 11-point numeric pain rating ITT >= 50% Week 1`, plus **8 rank drops** on exact tokens such as `Ames N-Multistix SG sulfosalicylic acid`, `anuric 132 hours`, and `system L transporter 0.5 L/kg`). Dense search alone weakens when clinicians search with shorthand codes, assay names, or numeric cutoffs, confirming that **sparse keyword search (`BM25` / PostgreSQL `tsvector`) + dense `pgvector` hybrid fusion** is needed to get both semantic recall and exact lexical precision.
+
+#### Hybrid Search Results (Dense + ParadeDB BM25 + RRF)
+
+Evaluated on the same `40`-query sets (`top_k = 5`, top-20 dense + top-20 sparse candidates reranked with RRF `k = 60`):
+
+**1. Natural-Language Queries (`cases.json`)**
+
+| Metric | Dense ([dense_results.json](evaluation/dense_results.json)) | Hybrid ([hybrid_results.json](evaluation/hybrid_results.json)) | Delta |
 | --- | --- | --- | --- |
-| **Hit Rate** | **1.000** (`40 / 40`) | **0.950** (`38 / 40`) | `-0.050` |
-| **MRR** | **0.9146** | **0.8458** | `-0.0688` |
-| **Recall@5** | **1.000** | **0.950** | `-0.050` |
+| **Hit Rate** | **1.000** (`40 / 40`) | **1.000** (`40 / 40`) | `0.000` |
+| **MRR** | **0.9146** | **0.9208** | `+0.0063` |
+| **Precision@5** | **0.200** | **0.200** | `0.000` |
+| **Recall@5** | **1.000** | **1.000** | `0.000` |
 
-- **What we learned:** Switching from prose questions to exact keyword queries caused **10 of 40** queries to miss Rank #1 (**2 complete top-5 misses** on `5.8 emotional lability 6% hostility 5.2% hyperkinesia thought disorder` and `14.1 11-point numeric pain rating ITT >= 50% Week 1`, plus **8 rank drops** on exact tokens such as `Ames N-Multistix SG sulfosalicylic acid`, `anuric 132 hours`, and `system L transporter 0.5 L/kg`). Dense search alone weakens when clinicians search with shorthand codes, assay names, or numeric cutoffs—confirming that **sparse keyword search (`BM25` / PostgreSQL `tsvector`) + dense `pgvector` hybrid fusion** is needed to get both semantic recall and exact lexical precision.
+**2. Sparse / Keyword Stress-Test Queries (`cases2.json`)**
+
+| Metric | Dense ([dense_results2.json](evaluation/dense_results2.json)) | Hybrid ([hybrid_results2.json](evaluation/hybrid_results2.json)) | Delta |
+| --- | --- | --- | --- |
+| **Hit Rate** | **0.950** (`38 / 40`) | **0.975** (`39 / 40`) | **`+0.025`** |
+| **MRR** | **0.8458** | **0.9583** | **`+0.1125`** |
+| **Precision@5** | **0.190** | **0.195** | `+0.005` |
+| **Recall@5** | **0.950** | **0.975** | **`+0.025`** |
+
+- **Key takeaways (`0` regressions):**
+  - `38 / 40` keyword queries hit **Rank #1** (`MRR = 0.9583`).
+  - **Case 4** (`5.8 emotional lability ...`) recovered from a complete miss (`0.00`) to Rank #3 (`0.33`).
+  - **8 rank-dropped cases** (`Ames N-Multistix SG`, `anuric 132 hours`, `AUC 44%`, `pregabalin 2.4`, `system L transporter`, `iodinated contrast`, `5.6 vitamin B12`, `10 OVERDOSAGE`) rose to **Rank #1**.
+  - Only **Case 10** (`14.1 11-point numeric pain rating ITT >= 50% Week 1`) stayed outside the top 5.
 
 Run the Stage 3 retrieval evaluations locally (with API running and target documents embedded):
 
@@ -244,7 +273,7 @@ pnpm db:up
 pnpm db:migrate
 ```
 
-*(Ensure `DATABASE_URL` in `.env` points to your PostgreSQL instance and `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` point to Redis, defaulting to `redis://localhost:6379/0`.)*
+_(Ensure `DATABASE_URL` in `.env` points to your PostgreSQL instance and `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` point to Redis, defaulting to `redis://localhost:6379/0`.)_
 
 Stage 2 additionally requires synthetic patients, renal labs, medications, and renal dosing guidelines. The current Synthea script contains a local hard-coded CSV path that must be updated before running:
 
@@ -254,7 +283,17 @@ pnpm seed:synthea
 
 The Synthea script loads patients and labs only. Medication and renal-guideline reference data must be seeded separately from a reviewed source.
 
-### 4. Start the application (Web, API, and Celery workers)
+### 4. Provision the sparse (BM25) index
+
+Sparse retrieval runs against a ParadeDB replica that is populated by PostgreSQL **logical replication** from the primary database. Logical replication copies tables and rows but not indexes, so create the `pg_search` BM25 index once (and re-run safely after upgrades):
+
+```powershell
+pnpm search:index
+```
+
+`GET /api/v1/ready` returns `503` when the `pg_search` extension or the `document_chunks_bm25_idx` index is absent. Override the name with `PARADEDB_BM25_INDEX_NAME` if your replica uses a different index.
+
+### 5. Start the application (Web, API, and Celery workers)
 
 ```powershell
 pnpm dev
@@ -268,24 +307,24 @@ Open **Document Upload → Embedding jobs** to see unfinished jobs, including jo
 
 Identical PDF bytes share one stored file and one processing job, while each upload keeps its own receipt and download name. For an existing deployment, stop the old API and workers before applying revision `008`. Restart with `pnpm dev` and run `pnpm documents:reconcile-storage --queue-pending` to verify original objects and recover pending ingestion. See [document content deduplication](docs/document_content_deduplication.md).
 
-| Interface | URL |
-| --- | --- |
-| Web workspace | <http://127.0.0.1:3000/audit> |
-| Swagger API docs | <http://127.0.0.1:8000/docs> |
-| API health | <http://127.0.0.1:8000/api/v1/health> |
+| Interface        | URL                                   |
+| ---------------- | ------------------------------------- |
+| Web workspace    | <http://127.0.0.1:3000/audit>         |
+| Swagger API docs | <http://127.0.0.1:8000/docs>          |
+| API health       | <http://127.0.0.1:8000/api/v1/health> |
 
 ## API Summary
 
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/api/v1/health` | Service liveness and version information |
-| `POST` | `/api/v1/audit/evaluate` | Stage 1 non-streaming audit |
-| `POST` | `/api/v1/audit/evaluate/stream` | Stage 1 SSE audit |
-| `POST` | `/api/v1/renal/evaluate` | Stage 2 renal safety audit |
-| `POST` | `/api/v1/documents/upload` | Stage 3 PDF upload with SHA-256 deduplication |
-| `GET` | `/api/v1/documents/{document_id}` | Stage 3 ingestion/embedding status and optional chunks |
+| Method | Endpoint                                              | Description                                              |
+| ------ | ----------------------------------------------------- | -------------------------------------------------------- |
+| `GET`  | `/api/v1/health`                                      | Service liveness and version information                 |
+| `POST` | `/api/v1/audit/evaluate`                              | Stage 1 non-streaming audit                              |
+| `POST` | `/api/v1/audit/evaluate/stream`                       | Stage 1 SSE audit                                        |
+| `POST` | `/api/v1/renal/evaluate`                              | Stage 2 renal safety audit                               |
+| `POST` | `/api/v1/documents/upload`                            | Stage 3 PDF upload with SHA-256 deduplication            |
+| `GET`  | `/api/v1/documents/{document_id}`                     | Stage 3 ingestion/embedding status and optional chunks   |
 | `POST` | `/api/v1/documents/{document_id}/embeddings/{action}` | Stage 3 `continue` or `cancel` unfinished embedding jobs |
-| `POST` | `/api/v1/ask/search` | Stage 3 `pgvector` cosine similarity chunk search |
+| `POST` | `/api/v1/ask/search`                                  | Stage 3 `pgvector` cosine similarity chunk search        |
 
 ### Stage 2 Request
 
@@ -335,16 +374,16 @@ scripts/                       Evaluation, seeding, and latency utilities
 
 ## Common Commands
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm dev` | Run API and web applications |
-| `pnpm test` | Run workspace tests |
-| `pnpm test:e2e` | Run Playwright tests |
-| `pnpm lint` | Run lint checks |
-| `pnpm typecheck` | Run TypeScript checks |
-| `pnpm build` | Build production packages |
+| Command                   | Purpose                                     |
+| ------------------------- | ------------------------------------------- |
+| `pnpm dev`                | Run API and web applications                |
+| `pnpm test`               | Run workspace tests                         |
+| `pnpm test:e2e`           | Run Playwright tests                        |
+| `pnpm lint`               | Run lint checks                             |
+| `pnpm typecheck`          | Run TypeScript checks                       |
+| `pnpm build`              | Build production packages                   |
 | `pnpm contracts:generate` | Regenerate OpenAPI and TypeScript contracts |
-| `pnpm db:migrate` | Apply Alembic migrations |
+| `pnpm db:migrate`         | Apply Alembic migrations                    |
 
 ## Documentation
 

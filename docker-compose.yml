@@ -12,7 +12,31 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 5 
+
+  paradedb:
+    image: paradedb/paradedb:latest
+    container_name: paradedb
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mygoodpassword
+      POSTGRES_DB: paradedb
+    ports:
+      - "5433:5432"
+    volumes:
+      - paradedb_data:/var/lib/postgresql/
+    networks:
+      - ipv6_net
+  
+networks:
+  ipv6_net:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: fd00:dead:beef::/64
 
 volumes:
   redis_data:
+  
+  paradedb_data:
+    external: true

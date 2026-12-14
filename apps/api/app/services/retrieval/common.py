@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional, Sequence
 
-from sqlalchemy import Select, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.document import DocumentChunk, DocumentContent, UploadedDocument
@@ -11,7 +11,7 @@ from app.models.document import DocumentChunk, DocumentContent, UploadedDocument
 
 @dataclass(frozen=True)
 class RetrievedChunk:
-    """Chunk matched by pgvector cosine similarity along with document attribution."""
+    """Chunk matched by a retrieval strategy along with document attribution."""
 
     chunk_id: str
     document_id: Optional[str]
@@ -24,10 +24,11 @@ class RetrievedChunk:
     content: str
 
 
-def _resolve_document_metadata(
+def resolve_document_metadata(
     upload_filename: Optional[str],
     chunk: DocumentChunk,
 ) -> tuple[str, Optional[str], Optional[str]]:
+    """Resolve display filename, document title, and section heading for a chunk."""
     metadata: dict[str, Any] = chunk.metadata_json if isinstance(chunk.metadata_json, dict) else {}
     meta_source = metadata.get("source")
     doc_name = (
@@ -42,7 +43,8 @@ def _resolve_document_metadata(
     return doc_name, doc_title, section
 
 
-def _upload_subqueries():
+def upload_subqueries():
+    """Return correlated scalar subqueries for latest upload receipt ID and filename per content."""
     latest_doc_id = (
         select(UploadedDocument.id)
         .where(UploadedDocument.content_id == DocumentContent.id)
@@ -62,42 +64,44 @@ def _upload_subqueries():
     return latest_doc_id, latest_filename
 
 
-def build_cosine_search_query(query_vector: Sequence[float], top_k: int = 5) -> Select[Any]:
-    """Build a pgvector cosine-distance query over ingested and embedded chunks."""
-    query_list = [float(x) for x in query_vector]
-    latest_doc_id, latest_filename = _upload_subqueries()
-    distance_expr = DocumentChunk.embedding.cosine_distance(query_list).label("distance")
+async def hydrate_chunks(
+    db: AsyncSession,
+    candidates: Sequence[tuple[str, float]],
+    top_k: int = 5,
+    *,
+    score_decimals: int = 4,
+) -> list[RetrievedChunk]:
+    """Fetch full chunk payloads and document metadata for ranked (chunk_id, score) pairs."""
+    if not candidates or top_k <= 0:
+        return []
 
-    return (
+    candidate_ids = [chunk_id for chunk_id, _ in candidates]
+    latest_doc_id, latest_filename = upload_subqueries()
+    stmt = (
         select(
             DocumentChunk,
             latest_doc_id.label("document_id"),
             latest_filename.label("document_name"),
-            distance_expr,
         )
         .join(DocumentContent, DocumentChunk.content_id == DocumentContent.id)
         .where(
+            DocumentChunk.id.in_(candidate_ids),
             DocumentContent.ingestion_status == "ready",
-            DocumentChunk.embedding.is_not(None),
         )
-        .order_by(distance_expr.asc(), DocumentChunk.chunk_index.asc())
-        .limit(top_k)
     )
-
-
-async def search_similar_chunks(
-    db: AsyncSession,
-    query_vector: Sequence[float],
-    top_k: int = 5,
-) -> list[RetrievedChunk]:
-    """Return top-k document chunks ordered by pgvector cosine similarity."""
-    stmt = build_cosine_search_query(query_vector=query_vector, top_k=top_k)
     rows = (await db.execute(stmt)).all()
+    by_id = {
+        chunk.id: (chunk, document_id, document_name)
+        for chunk, document_id, document_name in rows
+    }
 
     results: list[RetrievedChunk] = []
-    for chunk, document_id, document_name, distance in rows:
-        doc_name, doc_title, section = _resolve_document_metadata(document_name, chunk)
-        similarity = max(-1.0, min(1.0, 1.0 - float(distance))) if distance is not None else 0.0
+    for chunk_id, score in candidates:
+        row = by_id.get(chunk_id)
+        if row is None:
+            continue
+        chunk, document_id, document_name = row
+        doc_name, doc_title, section = resolve_document_metadata(document_name, chunk)
         results.append(
             RetrievedChunk(
                 chunk_id=chunk.id,
@@ -107,8 +111,10 @@ async def search_similar_chunks(
                 section_heading=section,
                 page_number=chunk.page_number,
                 chunk_index=chunk.chunk_index,
-                similarity=round(similarity, 4),
+                similarity=round(score, score_decimals),
                 content=chunk.content,
             )
         )
+        if len(results) >= top_k:
+            break
     return results

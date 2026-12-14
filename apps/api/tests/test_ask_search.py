@@ -6,16 +6,23 @@ from fastapi.testclient import TestClient
 from google.genai import types
 import pytest
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import OperationalError
 
 from app.api.v1.ask import get_embedder_opener
-from app.db.session import get_db
+from app.db.session import get_db, get_paradedb
 from app.main import app
 from app.models.document import EMBEDDING_DIMENSIONS, DocumentChunk
 from app.services.embeddings import provider
-from app.services.embeddings.search import (
+from app.services.retrieval import (
     RetrievedChunk,
-    build_cosine_search_query,
+    build_bm25_search_query,
+    build_cosine_id_query,
+    fetch_dense_candidates,
+    reciprocal_rank_fusion,
+    sanitize_bm25_query,
+    search_hybrid_chunks,
     search_similar_chunks,
+    search_sparse_chunks,
 )
 
 
@@ -27,10 +34,11 @@ def _unit_vector(first: float, second: float = 0.0) -> list[float]:
     return vec
 
 
-def test_build_cosine_search_query_uses_pgvector_cosine_operator():
-    stmt = build_cosine_search_query(query_vector=_unit_vector(1.0), top_k=5)
+def test_build_cosine_id_query_selects_only_id_and_uses_pgvector():
+    stmt = build_cosine_id_query(query_vector=_unit_vector(1.0), top_k=20)
     sql = str(stmt.compile(dialect=postgresql.dialect()))
 
+    assert list(stmt.selected_columns.keys()) == ["id", "distance"]
     assert "<=>" in sql
     assert "document_contents.ingestion_status" in sql
     assert "document_chunks.embedding IS NOT NULL" in sql
@@ -39,7 +47,7 @@ def test_build_cosine_search_query_uses_pgvector_cosine_operator():
 
 
 @pytest.mark.asyncio
-async def test_search_similar_chunks_executes_pgvector_query_and_maps_distance():
+async def test_fetch_dense_candidates_and_search_similar_chunks_hydrate():
     chunk1 = DocumentChunk(
         id="chunk-1",
         content_id="content-1",
@@ -61,19 +69,22 @@ async def test_search_similar_chunks_executes_pgvector_query_and_maps_distance()
         metadata_json={"source": "fallback_name.pdf"},
     )
 
-    fake_result = SimpleNamespace(
+    id_result = SimpleNamespace(all=lambda: [("chunk-1", 0.05), ("chunk-2", 0.35)])
+    hydrate_result = SimpleNamespace(
         all=lambda: [
-            (chunk1, "doc-1", "neurontin_label.pdf", 0.05),
-            (chunk2, "doc-1", None, 0.35),
+            (chunk2, "doc-1", None),
+            (chunk1, "doc-1", "neurontin_label.pdf"),
         ]
     )
-    fake_db = SimpleNamespace(execute=AsyncMock(return_value=fake_result))
+    fake_db = SimpleNamespace(execute=AsyncMock(side_effect=[id_result, hydrate_result]))
 
     results = await search_similar_chunks(fake_db, query_vector=_unit_vector(1.0), top_k=2)
 
-    assert fake_db.execute.await_count == 1
-    executed_sql = str(fake_db.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
-    assert "<=>" in executed_sql
+    assert fake_db.execute.await_count == 2
+    first_stmt = fake_db.execute.await_args_list[0].args[0]
+    first_sql = str(first_stmt.compile(dialect=postgresql.dialect()))
+    assert "<=>" in first_sql
+    assert list(first_stmt.selected_columns.keys()) == ["id", "distance"]
 
     assert len(results) == 2
     assert results[0].document_name == "neurontin_label.pdf"
@@ -84,7 +95,7 @@ async def test_search_similar_chunks_executes_pgvector_query_and_maps_distance()
     assert results[1].similarity == pytest.approx(0.65)
 
 
-def test_ask_search_endpoint_embeds_query_and_returns_pgvector_matches(monkeypatch):
+def test_ask_search_endpoint_runs_hybrid_rrf_with_candidate_k_20(monkeypatch):
     monkeypatch.setattr(provider._pacer, "wait", AsyncMock())
     embed_calls = []
     search_calls = []
@@ -101,8 +112,8 @@ def test_ask_search_endpoint_embeds_query_and_returns_pgvector_matches(monkeypat
             SimpleNamespace(models=SimpleNamespace(embed_content=fake_embed_content))
         )
 
-    async def fake_search(db, query_vector, top_k=5):
-        search_calls.append((len(query_vector), top_k))
+    async def fake_hybrid_search(*, db, paradedb, query_text, query_vector, top_k=5, candidate_k=20):
+        search_calls.append((query_text, len(query_vector), top_k, candidate_k))
         return [
             RetrievedChunk(
                 chunk_id="chunk-1",
@@ -112,7 +123,7 @@ def test_ask_search_endpoint_embeds_query_and_returns_pgvector_matches(monkeypat
                 section_heading="2.3 Dosage in Renal Impairment",
                 page_number=4,
                 chunk_index=0,
-                similarity=0.95,
+                similarity=0.032787,
                 content="Adjust dose for CrCl < 60 mL/min and post-hemodialysis.",
             )
         ]
@@ -120,15 +131,16 @@ def test_ask_search_endpoint_embeds_query_and_returns_pgvector_matches(monkeypat
     async def fake_db():
         yield SimpleNamespace()
 
-    monkeypatch.setattr("app.api.v1.ask.search_similar_chunks", fake_search)
+    monkeypatch.setattr("app.api.v1.ask.search_hybrid_chunks", fake_hybrid_search)
     app.dependency_overrides[get_db] = fake_db
+    app.dependency_overrides[get_paradedb] = fake_db
     app.dependency_overrides[get_embedder_opener] = lambda: fake_opener
 
     try:
         with TestClient(app) as client:
             response = client.post(
                 "/api/v1/ask/search",
-                json={"query": "  renal dosing for gabapentin  ", "top_k": 3},
+                json={"query": "  renal dosing for gabapentin  ", "top_k": 5},
             )
     finally:
         app.dependency_overrides.clear()
@@ -141,13 +153,13 @@ def test_ask_search_endpoint_embeds_query_and_returns_pgvector_matches(monkeypat
     assert embed_calls == [
         (provider.EMBEDDING_MODEL, "renal dosing for gabapentin", EMBEDDING_DIMENSIONS)
     ]
-    assert search_calls == [(EMBEDDING_DIMENSIONS, 3)]
+    assert search_calls == [("renal dosing for gabapentin", EMBEDDING_DIMENSIONS, 5, 20)]
     assert payload["chunks"][0]["document_name"] == "neurontin_label.pdf"
     assert payload["chunks"][0]["section_heading"] == "2.3 Dosage in Renal Impairment"
-    assert payload["chunks"][0]["similarity"] == pytest.approx(0.95)
+    assert payload["chunks"][0]["similarity"] == pytest.approx(0.032787)
 
 
-def test_ask_search_rejects_blank_query_and_handles_missing_api_key():
+def test_ask_search_rejects_blank_query_and_handles_unavailable_backends(monkeypatch):
     async def fake_db():
         yield SimpleNamespace()
 
@@ -157,6 +169,7 @@ def test_ask_search_rejects_blank_query_and_handles_missing_api_key():
         yield  # pragma: no cover
 
     app.dependency_overrides[get_db] = fake_db
+    app.dependency_overrides[get_paradedb] = fake_db
     app.dependency_overrides[get_embedder_opener] = lambda: missing_key_opener
 
     try:
@@ -169,3 +182,164 @@ def test_ask_search_rejects_blank_query_and_handles_missing_api_key():
             assert "missing_key" in key_resp.json()["detail"]
     finally:
         app.dependency_overrides.clear()
+
+    @asynccontextmanager
+    async def ok_opener():
+        yield SimpleNamespace(embed_query=AsyncMock(return_value=_unit_vector(1.0)))
+
+    async def broken_hybrid(**kwargs):
+        raise OperationalError("SELECT 1", {}, Exception("paradedb down"))
+
+    monkeypatch.setattr("app.api.v1.ask.search_hybrid_chunks", broken_hybrid)
+    app.dependency_overrides[get_db] = fake_db
+    app.dependency_overrides[get_paradedb] = fake_db
+    app.dependency_overrides[get_embedder_opener] = lambda: ok_opener
+    try:
+        with TestClient(app) as client:
+            db_err = client.post("/api/v1/ask/search", json={"query": "gabapentin dosing"})
+            assert db_err.status_code == 503
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_sanitize_bm25_query_and_sparse_search_hydration():
+    assert (
+        sanitize_bm25_query("5.8 gabapentin CLCr > 15 (23/120) 1-800-222-1222?")
+        == "5.8 gabapentin CLCr 15 23 120 1 800 222 1222"
+    )
+    assert sanitize_bm25_query("??? ---") == ""
+    assert sanitize_bm25_query("gabapentin's oral bioavailability, 3,600 mg/day") == (
+        "gabapentin oral bioavailability 3 600 mg day"
+    )
+    assert sanitize_bm25_query("patients' labs") == "patients labs"
+
+    bm25_sql = str(build_bm25_search_query())
+    assert "@@@" in bm25_sql
+    assert "paradedb.score(id)" in bm25_sql
+
+
+@pytest.mark.asyncio
+async def test_search_sparse_chunks_preserves_bm25_order_and_hydrates_from_primary_db():
+    chunk_a = DocumentChunk(
+        id="chunk-a",
+        content_id="content-1",
+        chunk_index=3,
+        page_number=6,
+        section_heading="5.8 Neuropsychiatric",
+        content="5.8 hyperkinesia and thought disorder.",
+        token_count=7,
+    )
+    chunk_b = DocumentChunk(
+        id="chunk-b",
+        content_id="content-2",
+        chunk_index=1,
+        page_number=2,
+        section_heading="7.4 Interactions",
+        content="Sulfosalicylic acid urine protein test.",
+        token_count=6,
+    )
+
+    fake_paradedb = SimpleNamespace(
+        execute=AsyncMock(
+            return_value=SimpleNamespace(all=lambda: [("chunk-b", 9.25), ("chunk-a", 4.5)])
+        )
+    )
+    # Primary DB returns rows in arbitrary order; sparse search must keep ParadeDB BM25 order.
+    fake_db = SimpleNamespace(
+        execute=AsyncMock(
+            return_value=SimpleNamespace(
+                all=lambda: [
+                    (chunk_a, "doc-1", "gabapentin.pdf"),
+                    (chunk_b, "doc-2", "gabapentin.pdf"),
+                ]
+            )
+        )
+    )
+
+    results = await search_sparse_chunks(
+        paradedb=fake_paradedb,
+        db=fake_db,
+        query="sulfosalicylic acid > 5.8?",
+        top_k=20,
+    )
+
+    assert [r.chunk_id for r in results] == ["chunk-b", "chunk-a"]
+    assert results[0].similarity == pytest.approx(9.25)
+    assert results[0].document_name == "gabapentin.pdf"
+    assert results[0].section_heading == "7.4 Interactions"
+    assert fake_paradedb.execute.await_args.args[1] == {
+        "query": "sulfosalicylic acid 5.8",
+        "limit": 20,
+    }
+
+
+def test_reciprocal_rank_fusion_combines_id_ranks_and_limits_top_5():
+    dense = [("d1", 0.9), ("shared", 0.8), ("d3", 0.7), ("d4", 0.6), ("d5", 0.5), ("d6", 0.4)]
+    sparse = [("s1", 12.0), ("s2", 10.0), ("shared", 8.0), ("s4", 6.0)]
+
+    fused = reciprocal_rank_fusion(dense, sparse, top_k=5, rrf_k=60)
+
+    assert len(fused) == 5
+    # "shared" is rank 2 in dense + rank 3 in sparse -> highest combined RRF score.
+    assert fused[0][0] == "shared"
+    expected_shared_score = round((1.0 / 62) + (1.0 / 63), 6)
+    assert fused[0][1] == pytest.approx(expected_shared_score)
+    assert {fused[1][0], fused[2][0]} == {"d1", "s1"}
+
+
+@pytest.mark.asyncio
+async def test_search_hybrid_chunks_fuses_top_20_ids_first_and_hydrates_only_top_5(monkeypatch):
+    def _chunk(cid: str, idx: int, score: float) -> RetrievedChunk:
+        return RetrievedChunk(
+            chunk_id=cid,
+            document_id="doc-1",
+            document_name="gabapentin.pdf",
+            document_title="Gabapentin",
+            section_heading="2.3 Renal",
+            page_number=2,
+            chunk_index=idx,
+            similarity=score,
+            content=f"chunk {cid}",
+        )
+
+    dense_calls = []
+    sparse_calls = []
+    hydrate_calls = []
+
+    async def fake_dense_candidates(db, query_vector, top_k=20):
+        dense_calls.append(top_k)
+        return [(f"c{i}", 0.9 - i * 0.01) for i in range(20)]
+
+    async def fake_sparse_candidates(paradedb, query, top_k=20):
+        sparse_calls.append((query, top_k))
+        # Overlap on c5 (dense rank 6, sparse rank 1) plus a new chunk s_only (sparse rank 2).
+        return [("c5", 12.0), ("s_only", 11.0)]
+
+    async def fake_hydrate(db, candidates, top_k=5, *, score_decimals=4):
+        hydrate_calls.append(([cid for cid, _ in candidates], top_k, score_decimals))
+        return [_chunk(cid, idx, score) for idx, (cid, score) in enumerate(candidates)]
+
+    monkeypatch.setattr("app.services.retrieval.hybrid.fetch_dense_candidates", fake_dense_candidates)
+    monkeypatch.setattr("app.services.retrieval.hybrid.fetch_sparse_candidates", fake_sparse_candidates)
+    monkeypatch.setattr("app.services.retrieval.hybrid.hydrate_chunks", fake_hydrate)
+
+    fused = await search_hybrid_chunks(
+        db=SimpleNamespace(),
+        paradedb=SimpleNamespace(),
+        query_text="gabapentin 200 to 700",
+        query_vector=_unit_vector(1.0),
+        top_k=5,
+        candidate_k=20,
+    )
+
+    assert dense_calls == [20]
+    assert sparse_calls == [("gabapentin 200 to 700", 20)]
+    # Only the final top-5 fused IDs are sent to primary Postgres hydration.
+    assert len(hydrate_calls) == 1
+    hydrated_ids, hydrated_top_k, decimals = hydrate_calls[0]
+    assert len(hydrated_ids) == 5
+    assert hydrated_top_k == 5
+    assert decimals == 6
+    assert hydrated_ids[0] == "c5"
+    assert len(fused) == 5
+    assert fused[0].chunk_id == "c5"

@@ -28,12 +28,12 @@ class MatchedChunkOut(BaseModel):
     section_heading: Optional[str] = None
     page_number: Optional[int] = None
     chunk_index: int
-    similarity: float = Field(..., description="Cosine similarity score in [-1, 1].")
+    similarity: float = Field(..., description="Retrieval relevance score (cosine or RRF).")
     content: str
 
 
 class AskMedVigilResponse(BaseModel):
-    """Cosine similarity search results for an Ask MedVigil query."""
+    """Hybrid search results for an Ask MedVigil query."""
 
     query: str
     model: str
