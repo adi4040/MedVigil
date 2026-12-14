@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import OperationalError
 
-from app.api.v1.ask import get_embedder_opener
+from app.api.v1.ask import get_ask_generator, get_embedder_opener
+from app.core.prompts import STAGE3_SYSTEM_PROMPT
 from app.db.session import get_db, get_paradedb
 from app.main import app
 from app.models.document import EMBEDDING_DIMENSIONS, DocumentChunk
@@ -17,7 +18,9 @@ from app.services.retrieval import (
     RetrievedChunk,
     build_bm25_search_query,
     build_cosine_id_query,
+    extract_cited_indices,
     fetch_dense_candidates,
+    format_chunks_for_prompt,
     reciprocal_rank_fusion,
     sanitize_bm25_query,
     search_hybrid_chunks,
@@ -343,3 +346,265 @@ async def test_search_hybrid_chunks_fuses_top_20_ids_first_and_hydrates_only_top
     assert hydrated_ids[0] == "c5"
     assert len(fused) == 5
     assert fused[0].chunk_id == "c5"
+
+
+def _parse_sse_events(body_text: str) -> list[dict]:
+    import json
+
+    events = []
+    for block in body_text.strip().split("\n\n"):
+        if not block.strip():
+            continue
+        for line in block.splitlines():
+            if line.startswith("data:"):
+                events.append(json.loads(line[5:].strip()))
+    return events
+
+
+def test_stage3_prompt_and_citation_helpers():
+    assert "NEVER INVENT CLINICAL INFORMATION" in STAGE3_SYSTEM_PROMPT
+    assert "AVOID UNSUPPORTED CLINICAL RECOMMENDATIONS" in STAGE3_SYSTEM_PROMPT
+
+    chunk = RetrievedChunk(
+        chunk_id="c1",
+        document_id="doc-1",
+        document_name="Gabapentin.pdf",
+        document_title="Gabapentin",
+        section_heading="2.3 Renal Impairment",
+        page_number=2,
+        chunk_index=0,
+        similarity=0.032,
+        content="For CrCl 20 mL/min, daily dose range is 200 to 700 mg/day.",
+    )
+    formatted = format_chunks_for_prompt([chunk])
+    assert "[1] Document: Gabapentin.pdf | Section: 2.3 Renal Impairment | Page: 2" in formatted
+    assert "200 to 700 mg/day" in formatted
+    assert extract_cited_indices("Range is 200-700 mg/day [1]. Also ignore [9]. [1]", max_index=1) == [1]
+
+
+def test_ask_answer_stream_streams_status_retrieval_tokens_and_done(monkeypatch):
+    @asynccontextmanager
+    async def ok_opener():
+        yield SimpleNamespace(embed_query=AsyncMock(return_value=_unit_vector(1.0)))
+
+    async def fake_hybrid_search(**kwargs):
+        return [
+            RetrievedChunk(
+                chunk_id="chunk-1",
+                document_id="doc-1",
+                document_name="Gabapentin.pdf",
+                document_title="Gabapentin",
+                section_heading="2.3 Dosage in Renal Impairment",
+                page_number=2,
+                chunk_index=0,
+                similarity=0.032787,
+                content="Supplemental post-hemodialysis dose required.",
+            )
+        ]
+
+    class FakeGenerator:
+        model = "gemini-3.5-flash"
+
+        async def stream_answer(self, *, query, chunks):
+            assert len(chunks) == 1
+            yield "Patients on hemodialysis require "
+            yield "a supplemental post-hemodialysis dose [1]."
+
+    async def fake_db():
+        yield SimpleNamespace()
+
+    monkeypatch.setattr("app.services.retrieval.generator.search_hybrid_chunks", fake_hybrid_search)
+    app.dependency_overrides[get_db] = fake_db
+    app.dependency_overrides[get_paradedb] = fake_db
+    app.dependency_overrides[get_embedder_opener] = lambda: ok_opener
+    app.dependency_overrides[get_ask_generator] = lambda: FakeGenerator()
+
+    try:
+        with TestClient(app) as client:
+            with client.stream(
+                "POST",
+                "/api/v1/ask/answer/stream",
+                json={"query": "gabapentin hemodialysis dose", "top_k": 5},
+            ) as resp:
+                assert resp.status_code == 200
+                assert "text/event-stream" in resp.headers["content-type"]
+                body = resp.read().decode("utf-8")
+    finally:
+        app.dependency_overrides.clear()
+
+    events = _parse_sse_events(body)
+    event_types = [evt["event"] for evt in events]
+    assert event_types == ["status", "status", "retrieval", "status", "token", "token", "done"]
+    assert "Looking into the clinical guidelines" in events[0]["message"]
+    assert events[2]["chunks"][0]["document_name"] == "Gabapentin.pdf"
+    assert events[-1]["cited_chunk_indices"] == [1]
+    assert events[-1]["insufficient_evidence"] is False
+    assert "[1]" in events[-1]["answer"]
+
+
+def test_ask_answer_stream_abstains_without_llm_when_no_chunks_found(monkeypatch):
+    @asynccontextmanager
+    async def ok_opener():
+        yield SimpleNamespace(embed_query=AsyncMock(return_value=_unit_vector(1.0)))
+
+    async def fake_empty_search(**kwargs):
+        return []
+
+    class ForbiddenGenerator:
+        model = "gemini-3.5-flash"
+
+        async def stream_answer(self, *, query, chunks):
+            raise AssertionError("LLM should not be called when retrieval returns no chunks")
+            yield ""  # pragma: no cover
+
+    async def fake_db():
+        yield SimpleNamespace()
+
+    monkeypatch.setattr("app.services.retrieval.generator.search_hybrid_chunks", fake_empty_search)
+    app.dependency_overrides[get_db] = fake_db
+    app.dependency_overrides[get_paradedb] = fake_db
+    app.dependency_overrides[get_embedder_opener] = lambda: ok_opener
+    app.dependency_overrides[get_ask_generator] = lambda: ForbiddenGenerator()
+
+    try:
+        with TestClient(app) as client:
+            with client.stream(
+                "POST",
+                "/api/v1/ask/answer/stream",
+                json={"query": "unknown drug", "top_k": 5},
+            ) as resp:
+                assert resp.status_code == 200
+                events = _parse_sse_events(resp.read().decode("utf-8"))
+    finally:
+        app.dependency_overrides.clear()
+
+    assert [evt["event"] for evt in events] == ["status", "status", "retrieval", "done"]
+    assert events[-1]["insufficient_evidence"] is True
+    assert events[-1]["cited_chunk_indices"] == []
+    assert "Insufficient evidence" in events[-1]["answer"]
+
+
+def test_is_insufficient_answer_detects_missing_citations_and_abstention_phrases():
+    from app.services.retrieval.generator import is_insufficient_answer
+
+    assert is_insufficient_answer("Insufficient evidence in the uploaded documents.", [1]) is True
+    assert is_insufficient_answer("The label does not contain enough information.", []) is True
+    assert is_insufficient_answer("Give 300 mg/day without citing.", []) is True
+    assert is_insufficient_answer("Give 300 mg/day [1].", [1]) is False
+
+
+@pytest.mark.asyncio
+async def test_gemini_ask_generator_retries_transient_error_before_first_token(monkeypatch):
+    from app.core.retry import RetryConfig
+    from app.services.retrieval.generator import GeminiAskGenerator
+
+    sleep_mock = AsyncMock()
+    monkeypatch.setattr("app.services.retrieval.generator.asyncio.sleep", sleep_mock)
+
+    calls = 0
+
+    async def fake_generate_stream(**kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError("temporary timeout")
+
+        async def _gen():
+            yield SimpleNamespace(text="200 to 700 mg/day [1].")
+
+        return _gen()
+
+    gen = GeminiAskGenerator.__new__(GeminiAskGenerator)
+    gen.model = "gemini-3.5-flash"
+    gen.client = SimpleNamespace(
+        aio=SimpleNamespace(models=SimpleNamespace(generate_content_stream=fake_generate_stream))
+    )
+
+    chunk = RetrievedChunk(
+        chunk_id="c1",
+        document_id="doc-1",
+        document_name="Gabapentin.pdf",
+        document_title="Gabapentin",
+        section_heading="2.3 Renal",
+        page_number=2,
+        chunk_index=0,
+        similarity=0.032,
+        content="CrCl >15-29: 200 to 700 mg/day.",
+    )
+    tokens = []
+    async for tok in gen.stream_answer(
+        "dose?", [chunk], retry_config=RetryConfig(max_retries=1, base_delay=0.5)
+    ):
+        tokens.append(tok)
+
+    assert calls == 2
+    assert sleep_mock.await_count == 1
+    assert "".join(tokens) == "200 to 700 mg/day [1]."
+
+
+def test_ask_answer_stream_emits_error_when_embedding_fails():
+    @asynccontextmanager
+    async def failing_opener():
+        raise provider.EmbeddingFailure("missing_key", fatal=True)
+        yield  # pragma: no cover
+
+    async def fake_db():
+        yield SimpleNamespace()
+
+    app.dependency_overrides[get_db] = fake_db
+    app.dependency_overrides[get_paradedb] = fake_db
+    app.dependency_overrides[get_embedder_opener] = lambda: failing_opener
+    app.dependency_overrides[get_ask_generator] = lambda: SimpleNamespace(model="gemini-3.5-flash")
+
+    try:
+        with TestClient(app) as client:
+            with client.stream(
+                "POST",
+                "/api/v1/ask/answer/stream",
+                json={"query": "gabapentin dosing", "top_k": 5},
+            ) as resp:
+                assert resp.status_code == 200
+                events = _parse_sse_events(resp.read().decode("utf-8"))
+    finally:
+        app.dependency_overrides.clear()
+
+    assert [evt["event"] for evt in events] == ["status", "error"]
+    assert "missing_key" in events[1]["error"]
+
+
+def test_answer_eval_scoring_and_case_loading():
+    import sys
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[3]
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+
+    from evaluation.answer_eval import load_answer_cases, parse_sse_events, score_answer_case
+
+    cases = load_answer_cases(repo_root / "evaluation" / "answer_cases.json")
+    assert len(cases) == 10
+    assert any(c.expected_insufficient for c in cases)
+
+    good = score_answer_case(
+        cases[0],
+        retrieved_ids=["94d963c6-0a5e-434d-a5f5-790387945d78"],
+        answer="The listed range is 200 to 700 mg/day [1].",
+        cited_indices=[1],
+        insufficient_evidence=False,
+    )
+    assert good["passed"] is True
+
+    hallucinated_abstention = score_answer_case(
+        cases[-1],
+        retrieved_ids=[],
+        answer="Give 15 mg/kg IV every 6 hours.",
+        cited_indices=[],
+        insufficient_evidence=False,
+    )
+    assert hallucinated_abstention["passed"] is False
+    assert hallucinated_abstention["abstention_match"] is False
+    assert hallucinated_abstention["matched_forbidden_terms"] == ["mg/kg"]
+
+    parsed = parse_sse_events('event: done\ndata: {"event":"done","answer":"ok"}\n\n')
+    assert parsed == [{"event": "done", "answer": "ok"}]

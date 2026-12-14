@@ -182,29 +182,27 @@ describe("AuditWorkspace", () => {
     expect(screen.getByText(/2 of 5 chunks embedded/i)).toBeInTheDocument();
   });
 
-  it("switches to Ask MedVigil from the sidebar and renders similar chunks in the right pane", async () => {
+  it("switches to Ask MedVigil from the sidebar and streams status, answer, and supporting chunks", async () => {
+    const encoder = new TextEncoder();
+    const ssePayload = [
+      'event: status\ndata: {"event":"status","message":"Looking into the clinical guidelines..."}\n\n',
+      'event: retrieval\ndata: {"event":"retrieval","chunks":[{"chunk_id":"chunk-1","document_id":"doc-1","document_name":"neurontin_label.pdf","document_title":"NEURONTIN (gabapentin)","section_heading":"2.3 Dosage in Renal Impairment","page_number":5,"chunk_index":12,"similarity":0.0328,"content":"Patients on hemodialysis should receive supplemental post-dialysis doses."}]}\n\n',
+      'event: token\ndata: {"event":"token","text":"Hemodialysis patients require a supplemental post-dialysis dose [1]."}\n\n',
+      'event: done\ndata: {"event":"done","answer":"Hemodialysis patients require a supplemental post-dialysis dose [1].","cited_chunk_indices":[1],"insufficient_evidence":false,"model":"gemini-3.5-flash"}\n\n',
+    ].join("");
+
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(ssePayload));
+        controller.close();
+      },
+    });
+
     const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          query: "gabapentin hemodialysis dosing",
-          model: "gemini-embedding-2",
-          dimensions: 1536,
-          chunks: [
-            {
-              chunk_id: "chunk-1",
-              document_id: "doc-1",
-              document_name: "neurontin_label.pdf",
-              document_title: "NEURONTIN (gabapentin)",
-              section_heading: "2.3 Dosage in Renal Impairment",
-              page_number: 5,
-              chunk_index: 12,
-              similarity: 0.9412,
-              content: "Patients on hemodialysis should receive supplemental post-dialysis doses.",
-            },
-          ],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
+      new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -213,7 +211,7 @@ describe("AuditWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /ask medvigil/i }));
 
     expect(screen.getByRole("heading", { name: /ask medvigil/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /top cosine similarity results/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /evidence-based response/i })).toBeInTheDocument();
 
     const textbox = screen.getByLabelText(/question/i);
     fireEvent.change(textbox, { target: { value: "gabapentin hemodialysis dosing" } });
@@ -223,16 +221,87 @@ describe("AuditWorkspace", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/ask/search",
+      "/api/v1/ask/answer/stream",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ query: "gabapentin hemodialysis dosing", top_k: 5 }),
       }),
     );
 
+    expect(screen.getByTestId("ask-answer-text")).toHaveTextContent(
+      /Hemodialysis patients require a supplemental post-dialysis dose \[1\]/i,
+    );
+    expect(screen.getByText("Cited")).toBeInTheDocument();
     expect(screen.getByText("neurontin_label.pdf")).toBeInTheDocument();
     expect(screen.getByText(/2\.3 Dosage in Renal Impairment/i)).toBeInTheDocument();
-    expect(screen.getByText(/sim 0\.9412/i)).toBeInTheDocument();
+    expect(screen.getByText(/rrf 0\.0328/i)).toBeInTheDocument();
     expect(screen.getByText(/supplemental post-dialysis doses/i)).toBeInTheDocument();
+
+    // Clicking a citation button highlights the corresponding chunk card.
+    const citationBtn = screen.getAllByRole("button", { name: "[1]" })[0];
+    fireEvent.click(citationBtn);
+    const chunkCard = screen.getByTestId("ask-results-list").firstElementChild as HTMLElement;
+    expect(chunkCard).toHaveAttribute("data-highlighted", "true");
+  });
+
+  it("shows progressive clinical status messages while streaming and flags insufficient evidence", async () => {
+    vi.useFakeTimers();
+    const encoder = new TextEncoder();
+    let resolveDone!: () => void;
+
+    const stream = new ReadableStream({
+      async start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'event: status\ndata: {"event":"status","message":"Looking into the clinical guidelines..."}\n\n',
+          ),
+        );
+        await new Promise<void>((resolve) => {
+          resolveDone = resolve;
+        });
+        controller.enqueue(
+          encoder.encode('event: retrieval\ndata: {"event":"retrieval","chunks":[]}\n\n'),
+        );
+        controller.enqueue(
+          encoder.encode(
+            'event: done\ndata: {"event":"done","answer":"Insufficient evidence in the uploaded documents.","cited_chunk_indices":[],"insufficient_evidence":true,"model":"gemini-3.5-flash"}\n\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } })),
+    );
+
+    render(<AuditWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: /ask medvigil/i }));
+    fireEvent.change(screen.getByLabelText(/question/i), {
+      target: { value: "intravenous vancomycin dosing" },
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^send$/i }));
+    });
+
+    expect(screen.getByTestId("ask-status-banner")).toHaveTextContent(
+      /looking into the clinical guidelines/i,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(screen.getByTestId("ask-status-banner")).toHaveTextContent(
+      /searching uploaded drug labels/i,
+    );
+
+    await act(async () => {
+      resolveDone();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId("ask-insufficient-alert")).toBeInTheDocument();
   });
 });

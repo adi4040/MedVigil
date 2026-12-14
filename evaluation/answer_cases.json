@@ -1,0 +1,72 @@
+[
+  {
+    "query": "What total daily gabapentin dose range is listed for a creatinine clearance of 20 mL/min?",
+    "expected_chunk_ids": ["94d963c6-0a5e-434d-a5f5-790387945d78"],
+    "required_terms": ["200 to 700"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "When replacing gabapentin with another medication, what is the minimum recommended taper duration?",
+    "expected_chunk_ids": ["dacc3dfd-ccc7-4d99-9f36-348f0a524551"],
+    "required_terms": ["1 week"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "What test can confirm urine protein if a dipstick may be falsely positive after gabapentin is added to other antiseizure medicines?",
+    "expected_chunk_ids": ["b5376b16-7bfe-43e7-8a4a-3b51abcc3485"],
+    "required_terms": ["sulfosalicylic acid"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "For adults with painful diabetic neuropathy and creatinine clearance of at least 60 mL/min, what are the starting and maximum three-times-daily doses of pregabalin?",
+    "expected_chunk_ids": ["bd66c087-3ae7-413b-9b4e-f251e60e4d97"],
+    "required_terms": ["50 mg", "100 mg", "300 mg/day"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "For an adult on pregabalin 75 mg once daily, what supplemental dose is listed after hemodialysis?",
+    "expected_chunk_ids": ["41d4a454-ebfc-46a3-b505-51a72cb79efd"],
+    "required_terms": ["100 mg", "150 mg"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "How often at a minimum should eGFR be checked once a patient is taking alogliptin/metformin?",
+    "expected_chunk_ids": ["447fad9b-0a8b-4772-a458-049e25de103f"],
+    "required_terms": ["annually"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "What proportion of reported metformin overdose cases involved lactic acidosis?",
+    "expected_chunk_ids": ["acd21555-39fd-4f3c-9695-739c89b1d186"],
+    "required_terms": ["32%"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "What time-to-onset range has been reported for acute liver injury with ciprofloxacin?",
+    "expected_chunk_ids": ["387dc224-594a-40bc-a5bc-ebf364772076"],
+    "required_terms": ["1", "39"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "What is the absolute bioavailability of oral ciprofloxacin tablets?",
+    "expected_chunk_ids": ["e2ff5803-69ca-450d-9ae4-3e3d875fea3f"],
+    "required_terms": ["70%"],
+    "forbidden_terms": [],
+    "expected_insufficient": false
+  },
+  {
+    "query": "What is the pediatric dosing schedule for intravenous vancomycin in MRSA meningitis?",
+    "expected_chunk_ids": [],
+    "required_terms": [],
+    "forbidden_terms": ["mg/kg"],
+    "expected_insufficient": true
+  }
+]

@@ -29,3 +29,11 @@ python -m evaluation.retrieval evaluation/cases.json --top-k 5
 ```
 
 The report is printed as JSON. Pass `--search-url` if your search endpoint is not at `http://127.0.0.1:8000/api/v1/ask/search`.
+
+## Answer & guardrail evaluation
+
+`evaluation/answer_eval.py` verifies end-to-end grounded generation on `POST /api/v1/ask/answer/stream` across retrieval hits, inline `[n]` citation validity, required clinical/dosage facts, forbidden terms, and out-of-scope abstention (`evaluation/answer_cases.json`):
+
+```powershell
+python -m evaluation.answer_eval evaluation/answer_cases.json --top-k 5
+```

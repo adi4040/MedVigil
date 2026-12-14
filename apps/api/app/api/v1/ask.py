@@ -1,21 +1,30 @@
+import asyncio
 import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db, get_paradedb
 from app.models.document import EMBEDDING_DIMENSIONS
-from app.schemas.ask import AskMedVigilRequest, AskMedVigilResponse, MatchedChunkOut
+from app.schemas.ask import AskMedVigilRequest, AskMedVigilResponse, AskStreamChunk
 from app.services.embeddings.provider import (
     EMBEDDING_MODEL,
     EmbeddingFailure,
     GeminiEmbedder,
     open_gemini_embedder,
 )
-from app.services.retrieval import DEFAULT_CANDIDATE_K, search_hybrid_chunks
+from app.services.retrieval import (
+    DEFAULT_CANDIDATE_K,
+    GeminiAskGenerator,
+    search_hybrid_chunks,
+    stream_ask_medvigil,
+    to_matched_chunk_out,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +34,17 @@ router = APIRouter(prefix="/ask", tags=["Ask MedVigil"])
 def get_embedder_opener() -> Callable[[], AbstractAsyncContextManager[GeminiEmbedder]]:
     """FastAPI dependency returning the async context manager for query embedding."""
     return open_gemini_embedder
+
+
+def get_ask_generator() -> GeminiAskGenerator:
+    """FastAPI dependency returning the configured Ask MedVigil answer generator."""
+    try:
+        return GeminiAskGenerator()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        )
 
 
 @router.post(
@@ -85,18 +105,62 @@ async def search_ask_medvigil(
         query=request.query,
         model=EMBEDDING_MODEL,
         dimensions=EMBEDDING_DIMENSIONS,
-        chunks=[
-            MatchedChunkOut(
-                chunk_id=item.chunk_id,
-                document_id=item.document_id,
-                document_name=item.document_name,
-                document_title=item.document_title,
-                section_heading=item.section_heading,
-                page_number=item.page_number,
-                chunk_index=item.chunk_index,
-                similarity=item.similarity,
-                content=item.content,
-            )
-            for item in matched
-        ],
+        chunks=[to_matched_chunk_out(item) for item in matched],
+    )
+
+
+@router.post(
+    "/answer/stream",
+    summary="Stream Grounded RAG Answer via SSE (Ask MedVigil)",
+    description=(
+        "Streams status updates, top-k hybrid retrieval chunks, LLM answer tokens, "
+        "and cited source completion metadata over Server-Sent Events (SSE)."
+    ),
+    response_class=StreamingResponse,
+)
+async def stream_ask_answer(
+    ask_request: AskMedVigilRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    paradedb: AsyncSession = Depends(get_paradedb),
+    embedder_opener: Callable[[], AbstractAsyncContextManager[GeminiEmbedder]] = Depends(
+        get_embedder_opener
+    ),
+    generator: GeminiAskGenerator = Depends(get_ask_generator),
+):
+    """Stream hybrid retrieval results followed by a grounded LLM answer via SSE."""
+
+    async def event_generator():
+        request_id = uuid4().hex
+        stream = stream_ask_medvigil(
+            query=ask_request.query,
+            top_k=ask_request.top_k,
+            db=db,
+            paradedb=paradedb,
+            embedder_opener=embedder_opener,
+            generator=generator,
+        )
+        try:
+            async for chunk in stream:
+                if await request.is_disconnected():
+                    logger.info("Ask stream disconnected", extra={"request_id": request_id})
+                    return
+                yield f"event: {chunk.event}\ndata: {chunk.model_dump_json()}\n\n"
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.error("Unexpected Ask stream failure %s: %s", request_id, exc, exc_info=True)
+            err = AskStreamChunk(event="error", error="Ask MedVigil stream failed. Please retry.")
+            yield f"event: {err.event}\ndata: {err.model_dump_json()}\n\n"
+        finally:
+            await stream.aclose()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
